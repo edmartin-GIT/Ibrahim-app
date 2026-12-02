@@ -59,6 +59,17 @@ Panel: **Inscritos** (agrupados por día y turno con conteo X/cupo, búsqueda, e
 
 Los datos viven en el volumen `ibrahim-data`. Para un respaldo, copia `ibrahim.db` (modo WAL: usa `sqlite3 ... ".backup"` o detén el contenedor antes de copiar).
 
+## Recordatorios por WhatsApp (Kapso)
+
+Cada voluntario que marca la casilla "Acepto recibir un recordatorio de mi turno por WhatsApp" (marcada por defecto en el formulario público) recibe un mensaje con una plantilla aprobada de Meta, enviado a través de Kapso, `RECORDATORIO_HORAS` horas (24 por defecto) antes de que empiece su turno, una sola vez por inscripción.
+
+- **Variables** (ver `.env.example`): `KAPSO_API_KEY` (vacía = recordatorios desactivados), `KAPSO_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE`, `WHATSAPP_TEMPLATE_LANG`, `RECORDATORIO_HORAS`, `LLEGADA_MINUTOS_ANTES`, `RECORDATORIO_INTERVALO_MIN` y `KAPSO_API_BASE_URL` (solo https). La clave nunca se guarda en el código ni se muestra en el panel.
+- **Cómo funciona**: cada `RECORDATORIO_INTERVALO_MIN` minutos (y 20 s después de arrancar) el servidor busca inscripciones con opt-in cuyo turno empiece dentro de las próximas 24 h y aún no haya empezado; quien se inscribe con menos de 24 h de anticipación recibe el mensaje en la siguiente revisión. La hora de inicio se interpreta en `TZ_EVENTO`. Los envíos fallidos se reintentan en las siguientes revisiones (máximo 6 intentos). Si el servidor se cae durante un envío, esa inscripción queda en "Enviando" y no se reenvía sola: usa el botón manual.
+- **Plantilla** (parámetros en orden): 1 nombre (solo el primero), 2 fecha ("Viernes 11 de diciembre"), 3 horario ("8:00 PM a 1:00 AM"), 4 hora de llegada (inicio menos `LLEGADA_MINUTOS_ANTES`).
+- **Probar desde el panel**: en **Evento** > tarjeta **WhatsApp** se ve si está activo y los conteos, y puedes enviar un mensaje de prueba a tu propio número. En **Inscritos** cada persona muestra su estado (No, Pendiente, Enviando, Enviado, Error) y las que aceptaron tienen el botón **Enviar recordatorio** para enviarlo (o reenviarlo) al momento. Si cambias a alguien de turno, su recordatorio vuelve a quedar pendiente. El CSV incluye las columnas `WhatsApp` y `Recordatorio`.
+- Las inscripciones ya existentes antes de activar esta función quedan sin opt-in (no reciben mensajes); el administrador puede activarlo al editar a la persona.
+- Las respuestas de los voluntarios llegan a la bandeja de entrada de Kapso, no a esta aplicación.
+
 ## Seguridad
 
 Cabeceras con Helmet (CSP estricta, sin scripts en línea), límite de intentos en registro y login, cookie de sesión HMAC `httpOnly` + `SameSite=Strict`, comprobación de cupo dentro de una única transacción SQLite, y exportación CSV protegida contra inyección de fórmulas.

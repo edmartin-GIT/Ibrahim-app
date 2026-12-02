@@ -40,7 +40,24 @@ function abrirDb(dataDir) {
       valor TEXT NOT NULL
     );
   `);
+  migrar(db);
   return db;
+}
+
+// Agrega columnas nuevas a bases de datos existentes (sin perder filas).
+function migrar(db) {
+  const existentes = new Set(db.prepare('PRAGMA table_info(registros)').all().map((c) => c.name));
+  const nuevas = [
+    ['whatsapp_optin', 'INTEGER NOT NULL DEFAULT 0'],
+    ['recordatorio_estado', 'TEXT'],
+    ['recordatorio_intentos', 'INTEGER NOT NULL DEFAULT 0'],
+    ['recordatorio_enviado_en', 'INTEGER'],
+    ['recordatorio_msg_id', 'TEXT'],
+    ['recordatorio_error', 'TEXT'],
+  ];
+  for (const [nombre, def] of nuevas) {
+    if (!existentes.has(nombre)) db.exec(`ALTER TABLE registros ADD COLUMN ${nombre} ${def}`);
+  }
 }
 
 // Siembra textos y turnos desde el JSON solo si la tabla turnos está vacía y nunca se sembró antes

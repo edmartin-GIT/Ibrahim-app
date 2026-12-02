@@ -7,6 +7,7 @@ const { abrirDb, sembrar } = require('./db');
 const F = require('./lib/fechas');
 const { validarTurno } = require('./lib/turnos');
 const { normalizarTelefono } = require('./lib/telefono');
+const { crearRecordatorios, crearEnviadorKapso, construirPayload } = require('./lib/recordatorios');
 
 const VENTANA_MS = 15 * 60 * 1000;
 const SESION_MS = 12 * 60 * 60 * 1000;
@@ -16,8 +17,16 @@ function intEnv(v, def) {
   return Number.isFinite(n) && n > 0 ? n : def;
 }
 
+function intNoNeg(v, def) {
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) && n >= 0 ? n : def;
+}
+
+const KAPSO_URL_DEF = 'https://api.kapso.ai';
+
 function leerConfig(over = {}) {
   const env = process.env;
+  const urlKapso = (env.KAPSO_API_BASE_URL || '').trim();
   const cfg = {
     port: intEnv(env.PORT, 3000),
     dataDir: env.DATA_DIR || path.join(__dirname, 'data'),
@@ -26,6 +35,16 @@ function leerConfig(over = {}) {
     sessionSecret: env.SESSION_SECRET || '',
     tz: env.TZ_EVENTO || 'America/New_York',
     trustProxy: env.TRUST_PROXY === undefined || env.TRUST_PROXY === '' ? 1 : (Number.isNaN(Number(env.TRUST_PROXY)) ? env.TRUST_PROXY : Number(env.TRUST_PROXY)),
+    kapsoApiKey: (env.KAPSO_API_KEY || '').trim(),
+    kapsoPhoneNumberId: (env.KAPSO_PHONE_NUMBER_ID || '1422038784336338').trim(),
+    kapsoBaseUrl: /^https:\/\//i.test(urlKapso) ? urlKapso : KAPSO_URL_DEF,
+    whatsappTemplate: (env.WHATSAPP_TEMPLATE || 'recordatorio_evento').trim(),
+    whatsappLang: (env.WHATSAPP_TEMPLATE_LANG || 'es').trim(),
+    recordatorioHoras: intEnv(env.RECORDATORIO_HORAS, 24),
+    llegadaMinutos: intNoNeg(env.LLEGADA_MINUTOS_ANTES, 30),
+    recordatorioIntervaloMin: intEnv(env.RECORDATORIO_INTERVALO_MIN, 5),
+    pausaEnvioMs: 300,
+    enviarWhatsApp: null, // para pruebas: función(payload) -> Promise<{id}>
     limiteRegistros: 20,
     limiteLogin: 10,
     ahora: () => new Date(),
@@ -147,6 +166,9 @@ function createApp(over = {}) {
     if (!cfg.adminPassword) log(`Contraseña TEMPORAL de administrador: ${tempPassword} (cámbiala en el primer ingreso)`);
   }
 
+  const enviarWA = cfg.enviarWhatsApp || (cfg.kapsoApiKey ? crearEnviadorKapso(cfg) : null);
+  const recordatorios = crearRecordatorios({ db, cfg, enviar: enviarWA, log });
+
   const SEL_TURNO = 'SELECT t.*, (SELECT COUNT(*) FROM registros r WHERE r.turno_id = t.id) AS ocupados FROM turnos t';
   const q = {
     turnos: db.prepare(`${SEL_TURNO} ORDER BY t.fecha, t.orden, t.inicio, t.id`),
@@ -158,11 +180,14 @@ function createApp(over = {}) {
     contarRegsTurno: db.prepare('SELECT COUNT(*) AS n FROM registros WHERE turno_id = ?'),
     duplicado: db.prepare('SELECT id FROM registros WHERE turno_id = ? AND telefono_digits = ?'),
     duplicadoOtro: db.prepare('SELECT id FROM registros WHERE turno_id = ? AND telefono_digits = ? AND id != ?'),
-    insertar: db.prepare('INSERT INTO registros (turno_id, nombre, apellido, telefono, telefono_digits, creado) VALUES (?, ?, ?, ?, ?, ?)'),
+    insertar: db.prepare('INSERT INTO registros (turno_id, nombre, apellido, telefono, telefono_digits, creado, whatsapp_optin) VALUES (?, ?, ?, ?, ?, ?, ?)'),
     regPorId: db.prepare('SELECT * FROM registros WHERE id = ?'),
-    actualizar: db.prepare('UPDATE registros SET turno_id = ?, nombre = ?, apellido = ?, telefono = ?, telefono_digits = ? WHERE id = ?'),
+    actualizar: db.prepare('UPDATE registros SET turno_id = ?, nombre = ?, apellido = ?, telefono = ?, telefono_digits = ?, whatsapp_optin = ? WHERE id = ?'),
+    resetRecordatorio: db.prepare('UPDATE registros SET recordatorio_estado = NULL, recordatorio_intentos = 0, recordatorio_enviado_en = NULL, recordatorio_msg_id = NULL, recordatorio_error = NULL WHERE id = ?'),
+    cuentaWA: db.prepare("SELECT COALESCE(SUM(whatsapp_optin = 1 AND recordatorio_estado IS NULL), 0) AS pendientes, COALESCE(SUM(recordatorio_estado = 'enviado'), 0) AS enviados, COALESCE(SUM(recordatorio_estado = 'error'), 0) AS errores FROM registros"),
     borrar: db.prepare('DELETE FROM registros WHERE id = ?'),
     todos: db.prepare(`SELECT r.id, r.turno_id, r.nombre, r.apellido, r.telefono, r.creado,
+        r.whatsapp_optin, r.recordatorio_estado, r.recordatorio_intentos, r.recordatorio_enviado_en, r.recordatorio_error,
         t.fecha, t.nombre AS turno_nombre, t.inicio, t.fin, t.orden
       FROM registros r JOIN turnos t ON t.id = r.turno_id
       ORDER BY t.fecha, t.orden, t.inicio, t.id, r.creado, r.id`),
@@ -200,7 +225,7 @@ function createApp(over = {}) {
     if (apellido.length < 1 || apellido.length > 60) return { error: 'El apellido debe tener entre 1 y 60 caracteres.' };
     const t = normalizarTelefono(b.telefono);
     if (t.error) return { error: t.error };
-    return { nombre, apellido, digits: t.digits, telefono: t.telefono };
+    return { nombre, apellido, digits: t.digits, telefono: t.telefono, whatsapp: b.whatsapp === true };
   }
 
   // Cuenta e inserta dentro de una única transacción inmediata: el cupo no puede excederse.
@@ -221,7 +246,7 @@ function createApp(over = {}) {
     }
     if (errores.length) return { errores };
     const ahora = Date.now();
-    for (const t of aInsertar) q.insertar.run(t.id, p.nombre, p.apellido, p.telefono, p.digits, ahora);
+    for (const t of aInsertar) q.insertar.run(t.id, p.nombre, p.apellido, p.telefono, p.digits, ahora, p.whatsapp ? 1 : 0);
     return { registrados: aInsertar };
   }).immediate;
 
@@ -249,6 +274,7 @@ function createApp(over = {}) {
   app.locals.db = db;
   app.locals.config = cfg;
   app.locals.tempPassword = tempPassword;
+  app.locals.recordatorios = recordatorios;
 
   app.get('/healthz', (req, res) => res.type('text/plain').send('ok'));
 
@@ -363,6 +389,10 @@ function createApp(over = {}) {
     id: r.id, turno_id: r.turno_id, nombre: r.nombre, apellido: r.apellido, telefono: r.telefono, creado: r.creado,
     fecha: r.fecha, fecha_texto: F.fechaLarga(r.fecha), turno_nombre: r.turno_nombre,
     inicio: r.inicio, fin: r.fin, horario: F.rangoHorario(r.inicio, r.fin),
+    whatsapp: r.whatsapp_optin === 1,
+    recordatorio: r.whatsapp_optin === 1 ? (r.recordatorio_estado || 'pendiente') : null,
+    recordatorio_enviado_en: r.recordatorio_enviado_en || null,
+    recordatorio_error: r.recordatorio_error || null,
   });
 
   app.get('/api/admin/registros', requiereAdmin, (req, res) => {
@@ -378,8 +408,9 @@ function createApp(over = {}) {
     const filas = q.todos.all().map((r) => [
       r.fecha, F.fechaLarga(r.fecha), r.turno_nombre, F.rangoHorario(r.inicio, r.fin),
       r.nombre, r.apellido, r.telefono, new Date(r.creado).toISOString(),
+      r.whatsapp_optin === 1 ? 'Sí' : 'No', r.whatsapp_optin === 1 ? (r.recordatorio_estado || 'pendiente') : '',
     ].map(celda).join(','));
-    const csv = '﻿' + ['Fecha,Dia,Turno,Horario,Nombre,Apellido,Telefono,Registrado', ...filas].join('\r\n') + '\r\n';
+    const csv = '﻿' + ['Fecha,Dia,Turno,Horario,Nombre,Apellido,Telefono,Registrado,WhatsApp,Recordatorio', ...filas].join('\r\n') + '\r\n';
     res.set('Content-Type', 'text/csv; charset=utf-8');
     res.set('Content-Disposition', 'attachment; filename="servidores-guadalupe.csv"');
     res.send(csv);
@@ -395,7 +426,7 @@ function createApp(over = {}) {
     if (!t) return { status: 404, error: 'El turno no existe.' };
     if (q.duplicado.get(turnoId, p.digits)) return { status: 409, motivo: 'duplicado', error: `Este número de celular ya está registrado en el turno ${etiquetaTurno(t)}.` };
     if (t.ocupados >= t.cupo && !forzar) return { status: 409, motivo: 'lleno', error: `El turno ${etiquetaTurno(t)} ya está completo. Marca "Permitir exceder el cupo" para agregarlo de todos modos.` };
-    const r = q.insertar.run(turnoId, p.nombre, p.apellido, p.telefono, p.digits, Date.now());
+    const r = q.insertar.run(turnoId, p.nombre, p.apellido, p.telefono, p.digits, Date.now(), p.whatsapp ? 1 : 0);
     return { id: Number(r.lastInsertRowid) };
   }).immediate;
 
@@ -410,14 +441,17 @@ function createApp(over = {}) {
     res.status(201).json({ ok: true, id: r.id });
   });
 
-  const actualizarAdmin = db.transaction((id, p, turnoId, forzar) => {
+  const actualizarAdmin = db.transaction((id, p, turnoId, forzar, whatsapp) => {
     const t = q.turnoPorId.get(turnoId);
     if (!t) return { status: 404, error: 'El turno no existe.' };
     if (q.duplicadoOtro.get(turnoId, p.digits, id)) return { status: 409, motivo: 'duplicado', error: `Este número de celular ya está registrado en el turno ${etiquetaTurno(t)}.` };
     const actual = q.regPorId.get(id);
     const ocupados = actual.turno_id === turnoId ? t.ocupados - 1 : t.ocupados;
     if (ocupados >= t.cupo && !forzar) return { status: 409, motivo: 'lleno', error: `El turno ${etiquetaTurno(t)} ya está completo. Marca "Permitir exceder el cupo" para moverlo de todos modos.` };
-    q.actualizar.run(turnoId, p.nombre, p.apellido, p.telefono, p.digits, id);
+    const optin = typeof whatsapp === 'boolean' ? whatsapp : actual.whatsapp_optin === 1;
+    q.actualizar.run(turnoId, p.nombre, p.apellido, p.telefono, p.digits, optin ? 1 : 0, id);
+    // Un turno nuevo necesita su propio recordatorio; un teléfono nuevo, solo si aún no se había enviado.
+    if (actual.turno_id !== turnoId || (actual.telefono_digits !== p.digits && actual.recordatorio_estado !== 'enviado')) q.resetRecordatorio.run(id);
     return {};
   }).immediate;
 
@@ -429,7 +463,7 @@ function createApp(over = {}) {
     if (p.error) return res.status(400).json({ error: p.error });
     const turnoId = leerTurnoId(b.turno_id);
     if (!turnoId) return res.status(400).json({ error: 'Elige un turno.' });
-    const r = actualizarAdmin(id, p, turnoId, b.forzar === true);
+    const r = actualizarAdmin(id, p, turnoId, b.forzar === true, typeof b.whatsapp === 'boolean' ? b.whatsapp : null);
     if (r.error) return res.status(r.status).json({ error: r.error, motivo: r.motivo });
     res.json({ ok: true });
   });
@@ -439,6 +473,46 @@ function createApp(over = {}) {
     const r = Number.isInteger(id) ? q.borrar.run(id) : { changes: 0 };
     if (!r.changes) return res.status(404).json({ error: 'Registro no encontrado.' });
     res.json({ ok: true });
+  });
+
+  // --- WhatsApp ---
+  const limitePrueba = limitador(10, 'Demasiadas pruebas de WhatsApp. Inténtalo de nuevo en unos minutos.');
+
+  function respuestaErrorEnvio(res, e) {
+    if (e && e.status) return res.status(e.status).json({ error: e.message });
+    return res.status(502).json({ error: `No se pudo enviar el mensaje de WhatsApp: ${String((e && e.message) || 'error desconocido').slice(0, 200)}` });
+  }
+
+  app.get('/api/admin/whatsapp/estado', requiereAdmin, (req, res) => {
+    const c = q.cuentaWA.get();
+    res.json({
+      activo: !!enviarWA,
+      plantilla: cfg.whatsappTemplate,
+      phone_number_id: cfg.kapsoPhoneNumberId,
+      pendientes: c.pendientes, enviados: c.enviados, errores: c.errores,
+    });
+  });
+
+  app.post('/api/admin/registros/:id/recordatorio', requiereAdmin, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || !q.regPorId.get(id)) return res.status(404).json({ error: 'Registro no encontrado.' });
+    if (!enviarWA) return res.status(503).json({ error: 'Los recordatorios de WhatsApp están desactivados (falta KAPSO_API_KEY).' });
+    try {
+      const r = await recordatorios.enviarRegistro(id);
+      res.json({ ok: true, id: r && r.id ? r.id : null });
+    } catch (e) { respuestaErrorEnvio(res, e); }
+  });
+
+  app.post('/api/admin/whatsapp/prueba', requiereAdmin, limitePrueba, async (req, res) => {
+    const t = normalizarTelefono(req.body && req.body.telefono);
+    if (t.error) return res.status(400).json({ error: t.error });
+    if (!enviarWA) return res.status(503).json({ error: 'Los recordatorios de WhatsApp están desactivados (falta KAPSO_API_KEY).' });
+    const turno = q.turnos.all()[0] || { fecha: F.hoyEn(cfg.tz, cfg.ahora()), inicio: '20:00', fin: '01:00' };
+    const payload = construirPayload(cfg, { nombre: 'Prueba', fecha: turno.fecha, inicio: turno.inicio, fin: turno.fin, digits: t.digits });
+    try {
+      const r = await enviarWA(payload);
+      res.json({ ok: true, id: r && r.id ? r.id : null });
+    } catch (e) { respuestaErrorEnvio(res, e); }
   });
 
   // --- Turnos ---
@@ -526,7 +600,7 @@ function createApp(over = {}) {
     res.status(500).json({ error: 'Error interno del servidor.' });
   });
 
-  app.close = () => { try { db.close(); } catch (e) { /* ya cerrada */ } };
+  app.close = () => { recordatorios.detener(); try { db.close(); } catch (e) { /* ya cerrada */ } };
   return app;
 }
 
@@ -535,6 +609,7 @@ module.exports = { createApp, leerConfig };
 if (require.main === module) {
   const cfg = leerConfig();
   const app = createApp();
+  app.locals.recordatorios.iniciar();
   const server = app.listen(cfg.port, () => console.log(`Registro de servidores escuchando en el puerto ${cfg.port}`));
   const salir = () => server.close(() => { app.close(); process.exit(0); });
   process.on('SIGTERM', salir);

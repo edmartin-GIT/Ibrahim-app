@@ -43,6 +43,10 @@
           <input id="telefono" name="telefono" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="(999)-999-9999" maxlength="14" aria-describedby="msg-telefono" required>
           <div id="msg-telefono" class="msg msg--hint" role="status" aria-live="polite"></div>
         </div>
+        <div class="campo campo--wa">
+          <label class="check check--wa" for="whatsapp-optin"><input type="checkbox" id="whatsapp-optin" name="whatsapp" checked> <span>Acepto recibir un recordatorio de mi turno por WhatsApp.</span></label>
+          <p class="nota-wa">Te escribiremos desde el número de Curiosity Logic 24 horas antes de tu turno.</p>
+        </div>
       </fieldset>
 
       <fieldset class="paso">
@@ -146,6 +150,7 @@
             <div class="campo"><label for="reg-apellido">Apellido</label><input id="reg-apellido" maxlength="60" required></div>
           </div>
           <div class="campo"><label for="reg-telefono">Número de celular</label><input id="reg-telefono" type="tel" inputmode="numeric" autocomplete="off" placeholder="(999)-999-9999" maxlength="14" required><div id="msg-reg-telefono" class="msg msg--hint" role="status" aria-live="polite"></div></div>
+          <label class="check"><input type="checkbox" id="reg-whatsapp"> Enviar recordatorio por WhatsApp</label>
           <div class="campo"><label for="reg-turno">Turno</label><select id="reg-turno" required></select></div>
           <label class="check"><input type="checkbox" id="reg-forzar"> Permitir exceder el cupo</label>
           <div id="msg-reg" class="msg" role="status" aria-live="polite"></div>
@@ -191,6 +196,20 @@
           <div id="msg-evento" class="msg" role="status" aria-live="polite"></div>
           <button class="btn" type="submit">Guardar textos</button>
         </form>
+
+        <section class="subform tarjeta-wa" aria-labelledby="wa-titulo">
+          <h3 id="wa-titulo">WhatsApp</h3>
+          <p class="ayuda" id="wa-estado">Cargando…</p>
+          <form id="form-wa-prueba" novalidate>
+            <div class="campo">
+              <label for="wa-tel">Enviar mensaje de prueba a</label>
+              <input id="wa-tel" type="tel" inputmode="numeric" autocomplete="off" placeholder="(999)-999-9999" maxlength="14">
+              <div id="msg-wa-tel" class="msg msg--hint" role="status" aria-live="polite"></div>
+            </div>
+            <div id="msg-wa" class="msg" role="status" aria-live="polite"></div>
+            <button class="btn btn--peq" type="submit" id="wa-enviar">Enviar prueba</button>
+          </form>
+        </section>
       </div>
     </section>
   </main>

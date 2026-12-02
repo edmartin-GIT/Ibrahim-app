@@ -351,12 +351,13 @@ test('admin: exportación CSV con BOM y escape', async () => {
     assert.match(r.headers.get('content-disposition'), /attachment/);
     assert.deepEqual([...r.buf.subarray(0, 3)], [0xef, 0xbb, 0xbf]); // BOM UTF-8
     const lineas = r.texto.replace(/^﻿/, '').trim().split('\r\n');
-    assert.equal(lineas[0], 'Fecha,Dia,Turno,Horario,Nombre,Apellido,Telefono,Registrado');
+    assert.equal(lineas[0], 'Fecha,Dia,Turno,Horario,Nombre,Apellido,Telefono,Registrado,WhatsApp,Recordatorio');
     assert.equal(lineas.length, 2);
     assert.ok(lineas[1].startsWith('"2027-01-15","Viernes 15 de enero","Turno 1","4:00 PM a 7:00 PM"'));
     assert.ok(lineas[1].includes('"\'=cmd"'));
     assert.ok(lineas[1].includes('"Con ""comillas"", coma"'));
     assert.ok(lineas[1].includes('"(305)-555-0100"'));
+    assert.ok(lineas[1].endsWith(',"No",""'));
   });
 });
 

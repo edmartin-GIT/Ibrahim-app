@@ -145,6 +145,7 @@
   ['nombre', 'apellido'].forEach(function (id) { $(id).addEventListener('input', actualizarSucio); });
   mascaraTelefono($('telefono'), $('msg-telefono'), actualizarSucio);
   mascaraTelefono($('reg-telefono'), $('msg-reg-telefono'), null);
+  mascaraTelefono($('wa-tel'), $('msg-wa-tel'), null);
   $('turnos').addEventListener('change', actualizarSucio);
 
   /* ---------- Vista pública ---------- */
@@ -221,12 +222,12 @@
     enviando = true;
     btn.disabled = true;
     $('fab-texto').textContent = 'Enviando…';
-    var r = await api('/api/registros', { method: 'POST', body: { nombre: nombre, apellido: apellido, telefono: telefono, turnos: ids } });
+    var r = await api('/api/registros', { method: 'POST', body: { nombre: nombre, apellido: apellido, telefono: telefono, turnos: ids, whatsapp: $('whatsapp-optin').checked } });
     enviando = false;
     btn.disabled = false;
     if (r.ok) {
       setMsgLista(msg, 'Listo, ' + nombre + '. Quedaste registrado en:', r.data.registrados.map(function (t) { return t.fecha_texto + ' · ' + t.nombre + ' · ' + t.horario; }));
-      $('form-registro').reset();
+      $('form-registro').reset(); // la casilla de WhatsApp vuelve a quedar marcada por defecto
       sucio = false;
     } else {
       setMsg(msg, errTxt(r, 'No se pudo completar el registro.'), 'error');
@@ -323,10 +324,50 @@
     pintarInscritos();
     pintarTurnos();
     llenarSelectTurnos();
+    cargarEstadoWA();
   }
+
+  /* ---------- WhatsApp (admin) ---------- */
+  async function cargarEstadoWA() {
+    var r = await api('/api/admin/whatsapp/estado');
+    var el = $('wa-estado');
+    if (!r.ok) { el.textContent = errTxt(r, 'No se pudo leer el estado de WhatsApp.'); return; }
+    var d = r.data;
+    el.textContent = (d.activo ? 'Activo' : 'Desactivado (falta KAPSO_API_KEY)') + ' · Plantilla: ' + d.plantilla +
+      ' · Pendientes: ' + d.pendientes + ' · Enviados: ' + d.enviados + ' · Errores: ' + d.errores;
+    $('wa-enviar').disabled = !d.activo;
+  }
+  $('form-wa-prueba').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var msg = $('msg-wa');
+    var tel = $('wa-tel').value.trim();
+    if (!telValido(tel)) { setMsg(msg, 'Escribe un número de 10 dígitos, ej. (305)-555-0123.', 'error'); return; }
+    if (!window.confirm('¿Enviar un mensaje de prueba por WhatsApp a ' + tel + '?')) return;
+    var btn = $('wa-enviar');
+    btn.disabled = true;
+    var r = await api('/api/admin/whatsapp/prueba', { method: 'POST', body: { telefono: tel } });
+    btn.disabled = false;
+    if (sesionCaducada(r)) return;
+    setMsg(msg, r.ok ? 'Mensaje de prueba enviado.' : errTxt(r, 'No se pudo enviar la prueba.'), r.ok ? 'ok' : 'error');
+    cargarEstadoWA();
+  });
 
   /* ---------- Inscritos ---------- */
   function norm(s) { return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+
+  function badgeWA(r) {
+    var txt = 'No', titulo = 'No aceptó recordatorios por WhatsApp', clase = 'badge-wa';
+    if (r.whatsapp) {
+      var e = r.recordatorio || 'pendiente';
+      txt = { pendiente: 'Pendiente', enviando: 'Enviando', enviado: 'Enviado', error: 'Error' }[e] || e;
+      clase += ' badge-wa--' + e;
+      if (e === 'enviado') titulo = 'Enviado el ' + (r.recordatorio_enviado_en ? new Date(r.recordatorio_enviado_en).toLocaleString('es-US') : '');
+      else if (e === 'error') titulo = r.recordatorio_error || 'Error al enviar';
+      else if (e === 'enviando') titulo = 'Envío en curso';
+      else titulo = 'Se enviará 24 horas antes del turno';
+    }
+    return h('span', { class: clase, title: titulo, text: 'WhatsApp: ' + txt });
+  }
 
   function pintarInscritos() {
     var cont = $('lista-inscritos');
@@ -359,8 +400,9 @@
         var tbody = h('tbody');
         vis.forEach(function (r) {
           tbody.appendChild(h('tr', null,
-            h('td', null, h('span', { class: 'persona', text: r.nombre + ' ' + r.apellido }), h('span', { class: 'tel', text: r.telefono })),
+            h('td', null, h('span', { class: 'persona', text: r.nombre + ' ' + r.apellido }), h('span', { class: 'tel', text: r.telefono }), badgeWA(r)),
             h('td', { class: 'acc' },
+              r.whatsapp ? h('button', { class: 'btn btn--sec btn--mini', type: 'button', 'data-recordar': String(r.id), 'aria-label': 'Enviar recordatorio de WhatsApp a ' + r.nombre + ' ' + r.apellido, text: 'Enviar recordatorio' }) : null,
               h('button', { class: 'btn btn--sec btn--mini', type: 'button', 'data-editar': String(r.id), 'aria-label': 'Editar a ' + r.nombre + ' ' + r.apellido, text: 'Editar' }),
               h('button', { class: 'btn btn--peligro btn--mini', type: 'button', 'data-borrar': String(r.id), 'aria-label': 'Eliminar a ' + r.nombre + ' ' + r.apellido, text: 'Eliminar' }))));
         });
@@ -379,7 +421,17 @@
   $('lista-inscritos').addEventListener('click', async function (e) {
     var btn = e.target.closest('button');
     if (!btn) return;
-    var idEd = btn.getAttribute('data-editar'), idBo = btn.getAttribute('data-borrar');
+    var idEd = btn.getAttribute('data-editar'), idBo = btn.getAttribute('data-borrar'), idRe = btn.getAttribute('data-recordar');
+    if (idRe) {
+      var rr = estado.registros.filter(function (x) { return String(x.id) === idRe; })[0];
+      if (!rr || !window.confirm('¿Enviar ahora el recordatorio de WhatsApp a ' + rr.nombre + ' ' + rr.apellido + ' (' + rr.telefono + ')?')) return;
+      btn.disabled = true;
+      var rs = await api('/api/admin/registros/' + idRe + '/recordatorio', { method: 'POST' });
+      if (sesionCaducada(rs)) return;
+      setMsg($('msg-admin'), rs.ok ? 'Recordatorio enviado a ' + rr.nombre + '.' : errTxt(rs, 'No se pudo enviar el recordatorio.'), rs.ok ? 'ok' : 'error');
+      await cargarAdmin();
+      return;
+    }
     if (idEd) {
       var r = estado.registros.filter(function (x) { return String(x.id) === idEd; })[0];
       if (r) abrirFormReg(r);
@@ -413,6 +465,7 @@
     $('reg-telefono').value = r ? formatoTel(limpiarTel(r.telefono, true).d) : '';
     setMsg($('msg-reg-telefono'), '');
     $('reg-forzar').checked = false;
+    $('reg-whatsapp').checked = r ? !!r.whatsapp : false;
     llenarSelectTurnos();
     if (r) $('reg-turno').value = String(r.turno_id);
     setMsg($('msg-reg'), '');
@@ -426,7 +479,7 @@
     var id = $('reg-id').value;
     var body = {
       nombre: $('reg-nombre').value, apellido: $('reg-apellido').value, telefono: $('reg-telefono').value,
-      turno_id: Number($('reg-turno').value), forzar: $('reg-forzar').checked,
+      turno_id: Number($('reg-turno').value), forzar: $('reg-forzar').checked, whatsapp: $('reg-whatsapp').checked,
     };
     var r = await api(id ? '/api/admin/registros/' + id : '/api/admin/registros', { method: id ? 'PUT' : 'POST', body: body });
     if (sesionCaducada(r)) return;

@@ -184,6 +184,16 @@ textarea { resize: vertical; }
 .check { display: flex; align-items: center; gap: 8px; font-weight: 500; margin-bottom: 12px; }
 .check input { width: 20px; height: 20px; accent-color: var(--verde); }
 
+.campo--wa { margin-top: 2px; }
+.check--wa { align-items: flex-start; margin-bottom: 2px; cursor: pointer; }
+.check--wa input { flex: none; margin-top: 2px; }
+.nota-wa { margin: 0 0 4px 28px; font-size: 0.85rem; color: var(--texto-suave); }
+.tarjeta-wa { margin-top: 18px; margin-bottom: 0; }
+.badge-wa { display: inline-block; margin-top: 3px; padding: 1px 9px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; border: 1px solid var(--borde); background: var(--crema-osc); color: var(--texto-suave); cursor: default; }
+.badge-wa--enviado { background: var(--verde-claro); color: var(--verde-osc); border-color: #b5d9c2; }
+.badge-wa--pendiente, .badge-wa--enviando { background: var(--oro-claro); color: var(--texto); border-color: var(--oro); }
+.badge-wa--error { background: var(--rojo-claro); color: var(--rojo-osc); border-color: #eeb4bc; }
+
 .grupo { border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
 .grupo__cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .grupo__n { font-weight: 700; }
