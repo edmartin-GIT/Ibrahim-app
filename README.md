@@ -31,12 +31,12 @@ Este archivo **solo siembra la base de datos la primera vez** (cuando la tabla d
   "subtitulo": ["Línea 1.", "Línea 2."],
   "fechas_texto": "Fechas por confirmar",
   "turnos": [
-    {"fecha":"2027-01-15","nombre":"Turno 1","inicio":"16:00","fin":"19:00","cupo":10}
+    {"fecha":"2026-12-11","nombre":"Turno 1","inicio":"15:00","fin":"20:00","cupo":10}
   ]
 }
 ```
 
-- `fecha` en formato `AAAA-MM-DD`; `inicio` y `fin` en 24 horas (`HH:MM`). Se muestran como "Viernes 15 de enero" y "4:00 PM a 7:00 PM".
+- `fecha` en formato `AAAA-MM-DD`; `inicio` y `fin` en 24 horas (`HH:MM`). Se muestran como "Viernes 11 de diciembre" y "3:00 PM a 8:00 PM".
 - Si `fin` es menor que `inicio` (por ejemplo `22:00` a `01:00`) el turno cruza la medianoche y se muestra con "(día siguiente)".
 - Puedes usar otro archivo con `EVENTO_CONFIG=/ruta/otro.json`.
 

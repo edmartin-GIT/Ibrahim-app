@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { abrirDb, sembrar } = require('../db');
 
-const CONFIG = path.join(__dirname, '..', 'config', 'evento.json');
+const CONFIG = path.join(__dirname, 'fixtures', 'evento.json');
 
 test('siembra turnos y textos solo una vez', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ibrahim-db-'));

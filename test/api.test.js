@@ -15,7 +15,7 @@ const tel = () => '305555' + String(++n).padStart(4, '0');
 // Levanta una app aislada (su propio DATA_DIR temporal) y permite reiniciarla sobre el mismo directorio.
 async function conServidor(over, fn) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ibrahim-x-'));
-  const make = (o) => createApp({ dataDir: d, sessionSecret: 's'.repeat(32), adminPassword: TEMP, silencioso: true, ...o });
+  const make = (o) => createApp({ dataDir: d, eventoConfig: path.join(__dirname, 'fixtures', 'evento.json'), sessionSecret: 's'.repeat(32), adminPassword: TEMP, silencioso: true, ...o });
   const abrir = (ap) => new Promise((ok) => { const s = ap.listen(0, '127.0.0.1', () => ok({ s, url: `http://127.0.0.1:${s.address().port}` })); });
   let a = make(over);
   let srv = await abrir(a);
