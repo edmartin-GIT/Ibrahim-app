@@ -369,15 +369,11 @@ test('admin: organización vacía es válida', async () => {
   });
 });
 
-test('index.html referencia el logo y el servidor lo sirve', async () => {
+test('index.html referencia el banner y ya no el logo', async () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.match(html, /<img[^>]+src="\/logo\.png"/);
+  assert.match(html, /<img[^>]+src="\/banner-guadalupe\.webp"/);
+  assert.ok(!/\/logo\.png/.test(html));
   assert.ok(!/ibrahim/i.test(html));
-  await conServidor({}, async (c) => {
-    const r = await c.req('/logo.png', { raw: true });
-    assert.equal(r.status, 200);
-    assert.equal(r.headers.get('content-type'), 'image/png');
-  });
 });
 
 test('admin: editar textos del evento', async () => {
