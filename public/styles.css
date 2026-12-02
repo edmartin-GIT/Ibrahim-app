@@ -41,11 +41,15 @@ h3 { font-size: 1.1rem; }
 
 /* ---------- Banner ---------- */
 .banner { background: var(--teal); color: #fff; padding: 28px 18px 64px; }
-.banner__in { max-width: 640px; margin: 0 auto; }
+.banner__in { max-width: 640px; margin: 0 auto; text-align: center; }
+.logo { display: block; width: 110px; height: auto; margin: 0 auto 14px; padding: 6px; background: #fff; border-radius: 50%; box-shadow: 0 2px 10px rgba(0,0,0,.25); box-sizing: content-box; }
+@media (min-width: 640px) { .logo { width: 140px; } }
 .overline { margin: 0 0 8px; font-size: 0.78rem; letter-spacing: 0.14em; text-transform: uppercase; color: #f0d9a0; font-weight: 600; }
 .banner h1 { font-size: 2rem; font-weight: 700; }
 .subtitulo { margin-top: 10px; color: #e3eef1; }
 .subtitulo p { margin: 0; }
+.subtitulo p:first-child:not(:only-child) { font-size: 0.78rem; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 600; color: #f0d9a0; margin-bottom: 6px; }
+.subtitulo p + p { font-size: 0.95rem; }
 .banner--admin { padding-bottom: 56px; }
 
 /* ---------- Estructura ---------- */

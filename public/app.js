@@ -60,7 +60,7 @@
     $('ev-org').textContent = ev.organizacion;
     $('ev-org').hidden = !ev.organizacion;
     $('ev-titulo').textContent = ev.titulo;
-    document.title = ev.titulo + (ev.organizacion ? ' · ' + ev.organizacion : '');
+    document.title = [ev.titulo, ev.subtitulo[0]].filter(Boolean).join(' · ');
     var sub = $('ev-subtitulo');
     vaciar(sub);
     ev.subtitulo.forEach(function (l) { sub.appendChild(h('p', { text: l })); });
@@ -68,7 +68,7 @@
     var pie = $('pie-evento');
     vaciar(pie);
     var partes = [ev.organizacion, ev.fechas_texto].filter(Boolean);
-    partes.forEach(function (p) { pie.appendChild(document.createTextNode(p + ' · ')); });
+    partes.forEach(function (p) { pie.appendChild(document.createTextNode(p + ' · ')); });  // sin organización, no queda separador huérfano
     pie.appendChild(h('a', { href: '#admin', id: 'link-admin', text: 'Administrador' }));
     $('link-admin').addEventListener('click', function (e) { e.preventDefault(); abrirAdmin(); });
 

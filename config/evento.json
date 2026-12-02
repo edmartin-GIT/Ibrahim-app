@@ -1,7 +1,7 @@
 {
-  "organizacion": "Ibrahim",
-  "titulo": "Registro de servidores",
-  "subtitulo": ["Evento especial.", "Elige el día y el turno en que puedes servir."],
+  "organizacion": "",
+  "titulo": "Fiesta de Nuestra Señora de Guadalupe",
+  "subtitulo": ["Registro de Servidores", "Elige el día y el turno en que puedes servir."],
   "fechas_texto": "11 y 12 de diciembre de 2026",
   "turnos": [
     {"fecha":"2026-12-11","nombre":"Turno 1","inicio":"15:00","fin":"20:00","cupo":10},

@@ -26,7 +26,7 @@ Este archivo **solo siembra la base de datos la primera vez** (cuando la tabla d
 
 ```json
 {
-  "organizacion": "Ibrahim",
+  "organizacion": "",
   "titulo": "Registro de servidores",
   "subtitulo": ["Línea 1.", "Línea 2."],
   "fechas_texto": "Fechas por confirmar",

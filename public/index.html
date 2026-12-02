@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Registro de servidores</title>
+<title>Fiesta de Nuestra Señora de Guadalupe · Registro de Servidores</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Figtree:wght@400;500;600;700&display=swap">
@@ -15,8 +15,9 @@
 <div id="vista-publica">
   <header class="banner">
     <div class="banner__in">
-      <p class="overline" id="ev-org"></p>
-      <h1 id="ev-titulo">Registro de servidores</h1>
+      <img class="logo" src="/logo.png" width="140" height="139" alt="Logo de la Iglesia Nuestra Señora de Guadalupe, Doral, FL">
+      <p class="overline" id="ev-org" hidden></p>
+      <h1 id="ev-titulo">Fiesta de Nuestra Señora de Guadalupe</h1>
       <div class="subtitulo" id="ev-subtitulo"></div>
     </div>
   </header>
@@ -177,7 +178,7 @@
       <!-- Evento -->
       <div class="card" id="panel-evento" role="tabpanel" aria-labelledby="tab-evento" hidden>
         <form id="form-evento" novalidate>
-          <div class="campo"><label for="ev-f-org">Organización</label><input id="ev-f-org" maxlength="80" required></div>
+          <div class="campo"><label for="ev-f-org">Organización</label><input id="ev-f-org" maxlength="80"></div>
           <div class="campo"><label for="ev-f-titulo">Título</label><input id="ev-f-titulo" maxlength="120" required></div>
           <div class="campo"><label for="ev-f-subtitulo">Subtítulo (una línea por renglón, máximo 5)</label><textarea id="ev-f-subtitulo" rows="3"></textarea></div>
           <div class="campo"><label for="ev-f-fechas">Texto de fechas (pie de página)</label><input id="ev-f-fechas" maxlength="120"></div>

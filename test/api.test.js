@@ -341,6 +341,26 @@ test('admin: exportación CSV con BOM y escape', async () => {
   });
 });
 
+test('admin: organización vacía es válida', async () => {
+  await conServidor({}, async (c) => {
+    const ck = await c.admin();
+    const r = await c.req('/api/admin/evento', { method: 'PUT', cookie: ck, body: { organizacion: '', titulo: 'Fiesta', subtitulo: ['A'], fechas_texto: '' } });
+    assert.equal(r.status, 200);
+    assert.equal((await c.req('/api/evento')).json.organizacion, '');
+  });
+});
+
+test('index.html referencia el logo y el servidor lo sirve', async () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  assert.match(html, /<img[^>]+src="\/logo\.png"/);
+  assert.ok(!/ibrahim/i.test(html));
+  await conServidor({}, async (c) => {
+    const r = await c.req('/logo.png', { raw: true });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('content-type'), 'image/png');
+  });
+});
+
 test('admin: editar textos del evento', async () => {
   await conServidor({}, async (c) => {
     const ck = await c.admin();

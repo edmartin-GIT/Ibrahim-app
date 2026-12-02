@@ -508,7 +508,7 @@ function createApp(over = {}) {
     if (lineas === undefined) lineas = [];
     if (!Array.isArray(lineas) || !lineas.every((s) => typeof s === 'string')) return res.status(400).json({ error: 'El subtítulo no es válido.' });
     lineas = lineas.map((s) => s.trim()).filter((s) => s !== '');
-    if (organizacion.length < 1 || organizacion.length > 80) return res.status(400).json({ error: 'La organización debe tener entre 1 y 80 caracteres.' });
+    if (organizacion.length > 80) return res.status(400).json({ error: 'La organización no puede pasar de 80 caracteres.' });
     if (titulo.length < 1 || titulo.length > 120) return res.status(400).json({ error: 'El título debe tener entre 1 y 120 caracteres.' });
     if (lineas.length > 5 || lineas.some((s) => s.length > 200)) return res.status(400).json({ error: 'El subtítulo admite hasta 5 líneas de 200 caracteres.' });
     if (fechasTexto.length > 120) return res.status(400).json({ error: 'El texto de fechas no puede pasar de 120 caracteres.' });
