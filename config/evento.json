@@ -5,7 +5,7 @@
   "fechas_texto": "11 y 12 de diciembre de 2026",
   "turnos": [
     {"fecha":"2026-12-11","nombre":"Turno 1","inicio":"15:00","fin":"20:00","cupo":10},
-    {"fecha":"2026-12-11","nombre":"Turno 2","inicio":"20:00","fin":"23:00","cupo":10},
+    {"fecha":"2026-12-11","nombre":"Turno 2","inicio":"20:00","fin":"01:00","cupo":10},
     {"fecha":"2026-12-12","nombre":"Turno 1","inicio":"06:00","fin":"09:00","cupo":10},
     {"fecha":"2026-12-12","nombre":"Turno 2","inicio":"09:00","fin":"12:00","cupo":10},
     {"fecha":"2026-12-12","nombre":"Turno 3","inicio":"12:00","fin":"15:00","cupo":10},
