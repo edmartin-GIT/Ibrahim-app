@@ -121,7 +121,7 @@
   var sucio = false;
   function actualizarSucio() {
     sucio = !!($('nombre').value.trim() || $('apellido').value.trim() || $('telefono').value.trim() ||
-      document.querySelector('#turnos input:checked'));
+      document.querySelector('#turnos input:checked') || generoElegido());
     actualizarFab();
   }
   window.addEventListener('beforeunload', function (e) {
@@ -143,6 +143,17 @@
     if (n && m.textContent === 'Elige al menos un turno.' && m.classList.contains('msg--error')) setMsg(m, '');
   }
   ['nombre', 'apellido'].forEach(function (id) { $(id).addEventListener('input', actualizarSucio); });
+  function generoElegido() {
+    var g = document.querySelector('#form-registro input[name="genero"]:checked');
+    return g ? g.value : '';
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#form-registro input[name="genero"]'), function (i) {
+    i.addEventListener('change', function () {
+      setMsg($('msg-genero'), '');
+      document.querySelector('#form-registro .genero').classList.remove('genero--error');
+      actualizarSucio();
+    });
+  });
   mascaraTelefono($('telefono'), $('msg-telefono'), actualizarSucio);
   mascaraTelefono($('reg-telefono'), $('msg-reg-telefono'), null);
   mascaraTelefono($('wa-tel'), $('msg-wa-tel'), null);
@@ -218,11 +229,20 @@
       return;
     }
     setMsg($('msg-telefono'), '');
+    var genero = generoElegido();
+    if (!genero) {
+      setMsg(msg, '');
+      setMsg($('msg-genero'), 'Elige Masculino o Femenino.', 'error');
+      var gf = document.querySelector('#form-registro .genero');
+      gf.classList.add('genero--error');
+      gf.querySelector('input').focus();
+      return;
+    }
     var btn = $('btn-registrar');
     enviando = true;
     btn.disabled = true;
     $('fab-texto').textContent = 'Enviando…';
-    var r = await api('/api/registros', { method: 'POST', body: { nombre: nombre, apellido: apellido, telefono: telefono, turnos: ids, whatsapp: $('whatsapp-optin').checked } });
+    var r = await api('/api/registros', { method: 'POST', body: { nombre: nombre, apellido: apellido, telefono: telefono, genero: genero, turnos: ids, whatsapp: $('whatsapp-optin').checked } });
     enviando = false;
     btn.disabled = false;
     if (r.ok) {
@@ -369,6 +389,16 @@
     return h('span', { class: clase, title: titulo, text: 'WhatsApp: ' + txt });
   }
 
+  var GENEROS = { M: 'Masculino', F: 'Femenino' };
+  function selectorGenero(r) {
+    var nom = r.nombre + ' ' + r.apellido;
+    var grupo = h('span', { class: 'gsel' + (r.genero ? '' : ' gsel--vacio'), role: 'group', 'aria-label': 'Género de ' + nom, title: r.genero ? GENEROS[r.genero] : 'Género sin indicar: haz clic para asignarlo' });
+    ['M', 'F'].forEach(function (g) {
+      grupo.appendChild(h('button', { type: 'button', 'data-genero': g, 'data-id': String(r.id), 'aria-pressed': r.genero === g ? 'true' : 'false', 'aria-label': GENEROS[g] + ' (' + nom + ')', text: g === 'M' ? 'Masc.' : 'Fem.' }));
+    });
+    return grupo;
+  }
+
   function pintarInscritos() {
     var cont = $('lista-inscritos');
     vaciar(cont);
@@ -380,6 +410,16 @@
     };
     var total = 0;
     var dia = null;
+    var vistos = {}, cuenta = { M: 0, F: 0, x: 0 };
+    estado.registros.forEach(function (r) {
+      var k = r.telefono.replace(/\D/g, '');
+      if (vistos[k]) return;
+      vistos[k] = true;
+      cuenta[r.genero || 'x']++;
+    });
+    if (estado.registros.length) {
+      cont.appendChild(h('p', { class: 'resumen-genero', text: 'Personas: ' + cuenta.M + ' masculino · ' + cuenta.F + ' femenino' + (cuenta.x ? ' · ' + cuenta.x + ' sin indicar' : '') }));
+    }
     estado.turnos.forEach(function (t) {
       var regs = estado.registros.filter(function (r) { return r.turno_id === t.id; });
       var vis = regs.filter(coincide);
@@ -400,7 +440,7 @@
         var tbody = h('tbody');
         vis.forEach(function (r) {
           tbody.appendChild(h('tr', null,
-            h('td', null, h('span', { class: 'persona', text: r.nombre + ' ' + r.apellido }), h('span', { class: 'tel', text: r.telefono }), badgeWA(r)),
+            h('td', null, h('span', { class: 'persona', text: r.nombre + ' ' + r.apellido }), h('span', { class: 'tel', text: r.telefono }), badgeWA(r), selectorGenero(r)),
             h('td', { class: 'acc' },
               r.whatsapp ? h('button', { class: 'btn btn--sec btn--mini', type: 'button', 'data-recordar': String(r.id), 'aria-label': 'Enviar recordatorio de WhatsApp a ' + r.nombre + ' ' + r.apellido, text: 'Enviar recordatorio' }) : null,
               h('button', { class: 'btn btn--sec btn--mini', type: 'button', 'data-editar': String(r.id), 'aria-label': 'Editar a ' + r.nombre + ' ' + r.apellido, text: 'Editar' }),
@@ -422,6 +462,26 @@
     var btn = e.target.closest('button');
     if (!btn) return;
     var idEd = btn.getAttribute('data-editar'), idBo = btn.getAttribute('data-borrar'), idRe = btn.getAttribute('data-recordar');
+    var gen = btn.getAttribute('data-genero');
+    if (gen) {
+      var idG = btn.getAttribute('data-id');
+      var rg = estado.registros.filter(function (x) { return String(x.id) === idG; })[0];
+      if (!rg) return;
+      var nuevo = rg.genero === gen ? '' : gen; // clic en el ya marcado lo quita
+      Array.prototype.forEach.call(btn.parentNode.querySelectorAll('button'), function (b) { b.disabled = true; });
+      var rq = await api('/api/admin/registros/' + idG + '/genero', { method: 'PUT', body: { genero: nuevo } });
+      if (sesionCaducada(rq)) return;
+      if (!rq.ok) {
+        setMsg($('msg-admin'), errTxt(rq, 'No se pudo cambiar el género.'), 'error');
+        Array.prototype.forEach.call(btn.parentNode.querySelectorAll('button'), function (b) { b.disabled = false; });
+        return;
+      }
+      var dig = rg.telefono.replace(/\D/g, '');
+      estado.registros.forEach(function (x) { if (x.telefono.replace(/\D/g, '') === dig) x.genero = nuevo || null; });
+      setMsg($('msg-admin'), nuevo ? rg.nombre + ' ' + rg.apellido + ': ' + GENEROS[nuevo] + '.' : 'Género de ' + rg.nombre + ' ' + rg.apellido + ' sin indicar.', 'ok');
+      pintarInscritos();
+      return;
+    }
     if (idRe) {
       var rr = estado.registros.filter(function (x) { return String(x.id) === idRe; })[0];
       if (!rr || !window.confirm('¿Enviar ahora el recordatorio de WhatsApp a ' + rr.nombre + ' ' + rr.apellido + ' (' + rr.telefono + ')?')) return;
@@ -466,6 +526,7 @@
     setMsg($('msg-reg-telefono'), '');
     $('reg-forzar').checked = false;
     $('reg-whatsapp').checked = r ? !!r.whatsapp : false;
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="reg-genero"]'), function (i) { i.checked = !!(r && r.genero === i.value); });
     llenarSelectTurnos();
     if (r) $('reg-turno').value = String(r.turno_id);
     setMsg($('msg-reg'), '');
@@ -480,6 +541,7 @@
     var body = {
       nombre: $('reg-nombre').value, apellido: $('reg-apellido').value, telefono: $('reg-telefono').value,
       turno_id: Number($('reg-turno').value), forzar: $('reg-forzar').checked, whatsapp: $('reg-whatsapp').checked,
+      genero: (document.querySelector('input[name="reg-genero"]:checked') || { value: '' }).value,
     };
     var r = await api(id ? '/api/admin/registros/' + id : '/api/admin/registros', { method: id ? 'PUT' : 'POST', body: body });
     if (sesionCaducada(r)) return;

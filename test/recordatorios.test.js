@@ -247,7 +247,7 @@ const primerTurno = async (req) => (await req('/api/evento')).json.dias[0].turno
 test('POST /api/registros guarda el opt-in de WhatsApp (por defecto no)', async () => {
   await conApp({}, async ({ req, app }) => {
     const id = await primerTurno(req);
-    const base = { nombre: 'Ana', apellido: 'Pérez', turnos: [id] };
+    const base = { nombre: 'Ana', apellido: 'Pérez', genero: 'F', turnos: [id] };
     assert.equal((await req('/api/registros', { method: 'POST', body: { ...base, telefono: tel(), whatsapp: true } })).status, 201);
     assert.equal((await req('/api/registros', { method: 'POST', body: { ...base, telefono: tel(), whatsapp: false } })).status, 201);
     assert.equal((await req('/api/registros', { method: 'POST', body: { ...base, telefono: tel() } })).status, 201);

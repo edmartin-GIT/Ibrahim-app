@@ -38,10 +38,20 @@
             <input id="apellido" name="apellido" autocomplete="family-name" maxlength="60" required>
           </div>
         </div>
-        <div class="campo">
-          <label for="telefono">Número de celular</label>
-          <input id="telefono" name="telefono" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="(999)-999-9999" maxlength="14" aria-describedby="msg-telefono" required>
-          <div id="msg-telefono" class="msg msg--hint" role="status" aria-live="polite"></div>
+        <div class="fila2">
+          <div class="campo">
+            <label for="telefono">Número de celular</label>
+            <input id="telefono" name="telefono" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="(999)-999-9999" maxlength="14" aria-describedby="msg-telefono" required>
+            <div id="msg-telefono" class="msg msg--hint" role="status" aria-live="polite"></div>
+          </div>
+          <fieldset class="campo genero" aria-describedby="msg-genero">
+            <legend class="genero__t">Género</legend>
+            <div class="genero__ops">
+              <label class="genero__op"><input type="radio" name="genero" value="M" required> <span>Masculino</span></label>
+              <label class="genero__op"><input type="radio" name="genero" value="F"> <span>Femenino</span></label>
+            </div>
+            <div id="msg-genero" class="msg msg--hint" role="status" aria-live="polite"></div>
+          </fieldset>
         </div>
         <div class="campo campo--wa">
           <label class="check check--wa" for="whatsapp-optin"><input type="checkbox" id="whatsapp-optin" name="whatsapp" checked> <span>Acepto recibir un recordatorio de mi turno por WhatsApp.</span></label>
@@ -149,7 +159,16 @@
             <div class="campo"><label for="reg-nombre">Nombre</label><input id="reg-nombre" maxlength="60" required></div>
             <div class="campo"><label for="reg-apellido">Apellido</label><input id="reg-apellido" maxlength="60" required></div>
           </div>
-          <div class="campo"><label for="reg-telefono">Número de celular</label><input id="reg-telefono" type="tel" inputmode="numeric" autocomplete="off" placeholder="(999)-999-9999" maxlength="14" required><div id="msg-reg-telefono" class="msg msg--hint" role="status" aria-live="polite"></div></div>
+          <div class="fila2">
+            <div class="campo"><label for="reg-telefono">Número de celular</label><input id="reg-telefono" type="tel" inputmode="numeric" autocomplete="off" placeholder="(999)-999-9999" maxlength="14" required><div id="msg-reg-telefono" class="msg msg--hint" role="status" aria-live="polite"></div></div>
+            <fieldset class="campo genero">
+              <legend class="genero__t">Género</legend>
+              <div class="genero__ops">
+                <label class="genero__op"><input type="radio" name="reg-genero" value="M"> <span>Masculino</span></label>
+                <label class="genero__op"><input type="radio" name="reg-genero" value="F"> <span>Femenino</span></label>
+              </div>
+            </fieldset>
+          </div>
           <label class="check"><input type="checkbox" id="reg-whatsapp"> Enviar recordatorio por WhatsApp</label>
           <div class="campo"><label for="reg-turno">Turno</label><select id="reg-turno" required></select></div>
           <label class="check"><input type="checkbox" id="reg-forzar"> Permitir exceder el cupo</label>

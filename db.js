@@ -54,6 +54,7 @@ function migrar(db) {
     ['recordatorio_enviado_en', 'INTEGER'],
     ['recordatorio_msg_id', 'TEXT'],
     ['recordatorio_error', 'TEXT'],
+    ['genero', 'TEXT'],
   ];
   for (const [nombre, def] of nuevas) {
     if (!existentes.has(nombre)) db.exec(`ALTER TABLE registros ADD COLUMN ${nombre} ${def}`);

@@ -180,14 +180,15 @@ function createApp(over = {}) {
     contarRegsTurno: db.prepare('SELECT COUNT(*) AS n FROM registros WHERE turno_id = ?'),
     duplicado: db.prepare('SELECT id FROM registros WHERE turno_id = ? AND telefono_digits = ?'),
     duplicadoOtro: db.prepare('SELECT id FROM registros WHERE turno_id = ? AND telefono_digits = ? AND id != ?'),
-    insertar: db.prepare('INSERT INTO registros (turno_id, nombre, apellido, telefono, telefono_digits, creado, whatsapp_optin) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    insertar: db.prepare('INSERT INTO registros (turno_id, nombre, apellido, telefono, telefono_digits, creado, whatsapp_optin, genero) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
     regPorId: db.prepare('SELECT * FROM registros WHERE id = ?'),
-    actualizar: db.prepare('UPDATE registros SET turno_id = ?, nombre = ?, apellido = ?, telefono = ?, telefono_digits = ?, whatsapp_optin = ? WHERE id = ?'),
+    actualizar: db.prepare('UPDATE registros SET turno_id = ?, nombre = ?, apellido = ?, telefono = ?, telefono_digits = ?, whatsapp_optin = ?, genero = ? WHERE id = ?'),
+    generoPorTelefono: db.prepare('UPDATE registros SET genero = ? WHERE telefono_digits = ?'),
     resetRecordatorio: db.prepare('UPDATE registros SET recordatorio_estado = NULL, recordatorio_intentos = 0, recordatorio_enviado_en = NULL, recordatorio_msg_id = NULL, recordatorio_error = NULL WHERE id = ?'),
     cuentaWA: db.prepare("SELECT COALESCE(SUM(whatsapp_optin = 1 AND recordatorio_estado IS NULL), 0) AS pendientes, COALESCE(SUM(recordatorio_estado = 'enviado'), 0) AS enviados, COALESCE(SUM(recordatorio_estado = 'error'), 0) AS errores FROM registros"),
     borrar: db.prepare('DELETE FROM registros WHERE id = ?'),
     todos: db.prepare(`SELECT r.id, r.turno_id, r.nombre, r.apellido, r.telefono, r.creado,
-        r.whatsapp_optin, r.recordatorio_estado, r.recordatorio_intentos, r.recordatorio_enviado_en, r.recordatorio_error,
+        r.whatsapp_optin, r.genero, r.recordatorio_estado, r.recordatorio_intentos, r.recordatorio_enviado_en, r.recordatorio_error,
         t.fecha, t.nombre AS turno_nombre, t.inicio, t.fin, t.orden
       FROM registros r JOIN turnos t ON t.id = r.turno_id
       ORDER BY t.fecha, t.orden, t.inicio, t.id, r.creado, r.id`),
@@ -225,7 +226,16 @@ function createApp(over = {}) {
     if (apellido.length < 1 || apellido.length > 60) return { error: 'El apellido debe tener entre 1 y 60 caracteres.' };
     const t = normalizarTelefono(b.telefono);
     if (t.error) return { error: t.error };
-    return { nombre, apellido, digits: t.digits, telefono: t.telefono, whatsapp: b.whatsapp === true };
+    const g = leerGenero(b.genero);
+    if (g === undefined) return { error: 'Género inválido.' };
+    return { nombre, apellido, digits: t.digits, telefono: t.telefono, whatsapp: b.whatsapp === true, genero: g, generoDado: 'genero' in b };
+  }
+
+  // 'M' | 'F' | null (sin indicar); undefined si el valor no es válido.
+  function leerGenero(v) {
+    if (v === 'M' || v === 'F') return v;
+    if (v === undefined || v === null || v === '') return null;
+    return undefined;
   }
 
   // Cuenta e inserta dentro de una única transacción inmediata: el cupo no puede excederse.
@@ -246,13 +256,14 @@ function createApp(over = {}) {
     }
     if (errores.length) return { errores };
     const ahora = Date.now();
-    for (const t of aInsertar) q.insertar.run(t.id, p.nombre, p.apellido, p.telefono, p.digits, ahora, p.whatsapp ? 1 : 0);
+    for (const t of aInsertar) q.insertar.run(t.id, p.nombre, p.apellido, p.telefono, p.digits, ahora, p.whatsapp ? 1 : 0, p.genero);
     return { registrados: aInsertar };
   }).immediate;
 
   function procesarRegistro(req, res) {
     const p = validarPersona(req.body);
     if (p.error) return res.status(400).json({ error: p.error });
+    if (!p.genero) return res.status(400).json({ error: 'Elige tu género.' });
     const ids = req.body.turnos;
     if (!Array.isArray(ids) || ids.length < 1 || ids.length > 20) {
       return res.status(400).json({ error: 'Elige entre 1 y 20 turnos.' });
@@ -390,6 +401,7 @@ function createApp(over = {}) {
     fecha: r.fecha, fecha_texto: F.fechaLarga(r.fecha), turno_nombre: r.turno_nombre,
     inicio: r.inicio, fin: r.fin, horario: F.rangoHorario(r.inicio, r.fin),
     whatsapp: r.whatsapp_optin === 1,
+    genero: r.genero || null,
     recordatorio: r.whatsapp_optin === 1 ? (r.recordatorio_estado || 'pendiente') : null,
     recordatorio_enviado_en: r.recordatorio_enviado_en || null,
     recordatorio_error: r.recordatorio_error || null,
@@ -407,10 +419,10 @@ function createApp(over = {}) {
     };
     const filas = q.todos.all().map((r) => [
       r.fecha, F.fechaLarga(r.fecha), r.turno_nombre, F.rangoHorario(r.inicio, r.fin),
-      r.nombre, r.apellido, r.telefono, new Date(r.creado).toISOString(),
+      r.nombre, r.apellido, r.genero === 'M' ? 'Masculino' : r.genero === 'F' ? 'Femenino' : '', r.telefono, new Date(r.creado).toISOString(),
       r.whatsapp_optin === 1 ? 'Sí' : 'No', r.whatsapp_optin === 1 ? (r.recordatorio_estado || 'pendiente') : '',
     ].map(celda).join(','));
-    const csv = '﻿' + ['Fecha,Dia,Turno,Horario,Nombre,Apellido,Telefono,Registrado,WhatsApp,Recordatorio', ...filas].join('\r\n') + '\r\n';
+    const csv = '﻿' + ['Fecha,Dia,Turno,Horario,Nombre,Apellido,Genero,Telefono,Registrado,WhatsApp,Recordatorio', ...filas].join('\r\n') + '\r\n';
     res.set('Content-Type', 'text/csv; charset=utf-8');
     res.set('Content-Disposition', 'attachment; filename="servidores-guadalupe.csv"');
     res.send(csv);
@@ -426,7 +438,7 @@ function createApp(over = {}) {
     if (!t) return { status: 404, error: 'El turno no existe.' };
     if (q.duplicado.get(turnoId, p.digits)) return { status: 409, motivo: 'duplicado', error: `Este número de celular ya está registrado en el turno ${etiquetaTurno(t)}.` };
     if (t.ocupados >= t.cupo && !forzar) return { status: 409, motivo: 'lleno', error: `El turno ${etiquetaTurno(t)} ya está completo. Marca "Permitir exceder el cupo" para agregarlo de todos modos.` };
-    const r = q.insertar.run(turnoId, p.nombre, p.apellido, p.telefono, p.digits, Date.now(), p.whatsapp ? 1 : 0);
+    const r = q.insertar.run(turnoId, p.nombre, p.apellido, p.telefono, p.digits, Date.now(), p.whatsapp ? 1 : 0, p.genero);
     return { id: Number(r.lastInsertRowid) };
   }).immediate;
 
@@ -449,7 +461,8 @@ function createApp(over = {}) {
     const ocupados = actual.turno_id === turnoId ? t.ocupados - 1 : t.ocupados;
     if (ocupados >= t.cupo && !forzar) return { status: 409, motivo: 'lleno', error: `El turno ${etiquetaTurno(t)} ya está completo. Marca "Permitir exceder el cupo" para moverlo de todos modos.` };
     const optin = typeof whatsapp === 'boolean' ? whatsapp : actual.whatsapp_optin === 1;
-    q.actualizar.run(turnoId, p.nombre, p.apellido, p.telefono, p.digits, optin ? 1 : 0, id);
+    const genero = p.generoDado ? p.genero : actual.genero;
+    q.actualizar.run(turnoId, p.nombre, p.apellido, p.telefono, p.digits, optin ? 1 : 0, genero, id);
     // Un turno nuevo necesita su propio recordatorio; un teléfono nuevo, solo si aún no se había enviado.
     if (actual.turno_id !== turnoId || (actual.telefono_digits !== p.digits && actual.recordatorio_estado !== 'enviado')) q.resetRecordatorio.run(id);
     return {};
@@ -466,6 +479,17 @@ function createApp(over = {}) {
     const r = actualizarAdmin(id, p, turnoId, b.forzar === true, typeof b.whatsapp === 'boolean' ? b.whatsapp : null);
     if (r.error) return res.status(r.status).json({ error: r.error, motivo: r.motivo });
     res.json({ ok: true });
+  });
+
+  // Cambio rápido de género desde la lista de inscritos (aplica a todos los turnos de ese celular).
+  app.put('/api/admin/registros/:id/genero', requiereAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    const actual = Number.isInteger(id) ? q.regPorId.get(id) : null;
+    if (!actual) return res.status(404).json({ error: 'Registro no encontrado.' });
+    const g = leerGenero(req.body && req.body.genero);
+    if (g === undefined) return res.status(400).json({ error: 'Género inválido.' });
+    const r = q.generoPorTelefono.run(g, actual.telefono_digits);
+    res.json({ ok: true, actualizados: r.changes });
   });
 
   app.delete('/api/admin/registros/:id', requiereAdmin, (req, res) => {

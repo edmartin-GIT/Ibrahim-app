@@ -45,7 +45,7 @@ async function conServidor(over, fn) {
       assert.equal(r.status, 200);
       return r.headers.get('set-cookie').split(';')[0];
     },
-    reg: (turnos, extra = {}) => ctx.req('/api/registros', { method: 'POST', body: { nombre: 'Ana', apellido: 'Pérez', telefono: tel(), turnos, ...extra } }),
+    reg: (turnos, extra = {}) => ctx.req('/api/registros', { method: 'POST', body: { nombre: 'Ana', apellido: 'Pérez', telefono: tel(), genero: 'F', turnos, ...extra } }),
     detener: async () => { await new Promise((ok) => srv.s.close(ok)); a.close(); },
     iniciar: async (o2) => { a = make(o2); srv = await abrir(a); },
   };
@@ -168,7 +168,7 @@ test('mismo teléfono en el mismo turno se rechaza', async () => {
 test('errores de validación', async () => {
   await conServidor({}, async (c) => {
     const id = (await c.req('/api/evento')).json.dias[0].turnos[0].id;
-    const base = { nombre: 'Ana', apellido: 'Pérez', telefono: '3055559999', turnos: [id] };
+    const base = { nombre: 'Ana', apellido: 'Pérez', telefono: '3055559999', genero: 'F', turnos: [id] };
     const casos = [
       [{ nombre: '' }, /nombre/],
       [{ nombre: 'x'.repeat(61) }, /nombre/],
@@ -180,6 +180,8 @@ test('errores de validación', async () => {
       [{ telefono: '305555012' }, /10 dígitos/],
       [{ telefono: '305555012345' }, /10 dígitos/],
       [{ telefono: 'abcdefghijk' }, /números/],
+      [{ genero: undefined }, /Elige tu género/],
+      [{ genero: 'X' }, /Género inválido/],
       [{ turnos: [] }, /1 y 20/],
       [{ turnos: 'a' }, /1 y 20/],
       [{ turnos: Array.from({ length: 21 }, (_, i) => i + 1) }, /1 y 20/],
@@ -351,12 +353,12 @@ test('admin: exportación CSV con BOM y escape', async () => {
     assert.match(r.headers.get('content-disposition'), /attachment/);
     assert.deepEqual([...r.buf.subarray(0, 3)], [0xef, 0xbb, 0xbf]); // BOM UTF-8
     const lineas = r.texto.replace(/^﻿/, '').trim().split('\r\n');
-    assert.equal(lineas[0], 'Fecha,Dia,Turno,Horario,Nombre,Apellido,Telefono,Registrado,WhatsApp,Recordatorio');
+    assert.equal(lineas[0], 'Fecha,Dia,Turno,Horario,Nombre,Apellido,Genero,Telefono,Registrado,WhatsApp,Recordatorio');
     assert.equal(lineas.length, 2);
     assert.ok(lineas[1].startsWith('"2027-01-15","Viernes 15 de enero","Turno 1","4:00 PM a 7:00 PM"'));
     assert.ok(lineas[1].includes('"\'=cmd"'));
     assert.ok(lineas[1].includes('"Con ""comillas"", coma"'));
-    assert.ok(lineas[1].includes('"(305)-555-0100"'));
+    assert.ok(lineas[1].includes('"Femenino","(305)-555-0100"'));
     assert.ok(lineas[1].endsWith(',"No",""'));
   });
 });
@@ -425,5 +427,50 @@ test('estáticos: index con footer Curiosity Logic y sin scripts en línea', asy
     assert.match(r.texto, /App designed by Curiosity Logic LLC/);
     assert.ok(!/<script(?![^>]*\bsrc=)/.test(r.texto));
     assert.equal((await c.req('/api/no-existe')).status, 404);
+  });
+});
+
+test('género: se guarda al registrarse y el admin lo cambia para todas las inscripciones de ese celular', async () => {
+  await conServidor({}, async (c) => {
+    const ck = await c.admin();
+    const ids = (await c.req('/api/evento')).json.dias.flatMap((d) => d.turnos.map((t) => t.id));
+    assert.equal((await c.reg([ids[0], ids[1]], { telefono: '3055550111', genero: 'M' })).status, 201);
+    let regs = (await c.req('/api/admin/registros', { cookie: ck })).json.registros;
+    assert.deepEqual(regs.map((r) => r.genero), ['M', 'M']);
+    // Inscripciones anteriores a este cambio no tienen género
+    c.app.locals.db.prepare('UPDATE registros SET genero = NULL').run();
+    regs = (await c.req('/api/admin/registros', { cookie: ck })).json.registros;
+    assert.deepEqual(regs.map((r) => r.genero), [null, null]);
+    const ruta = '/api/admin/registros/' + regs[0].id + '/genero';
+    assert.equal((await c.req(ruta, { method: 'PUT', body: { genero: 'F' } })).status, 401);
+    assert.equal((await c.req(ruta, { method: 'PUT', cookie: ck, body: { genero: 'X' } })).status, 400);
+    assert.equal((await c.req('/api/admin/registros/99999/genero', { method: 'PUT', cookie: ck, body: { genero: 'F' } })).status, 404);
+    const ok = await c.req(ruta, { method: 'PUT', cookie: ck, body: { genero: 'F' } });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json.actualizados, 2);
+    regs = (await c.req('/api/admin/registros', { cookie: ck })).json.registros;
+    assert.deepEqual(regs.map((r) => r.genero), ['F', 'F']);
+    // Editar sin enviar género lo conserva; enviar '' lo deja sin indicar
+    const r0 = regs[0];
+    const body = { nombre: r0.nombre, apellido: r0.apellido, telefono: r0.telefono, turno_id: r0.turno_id };
+    const rutaEd = '/api/admin/registros/' + r0.id;
+    const generoDe = async () => (await c.req('/api/admin/registros', { cookie: ck })).json.registros.find((r) => r.id === r0.id).genero;
+    assert.equal((await c.req(rutaEd, { method: 'PUT', cookie: ck, body })).status, 200);
+    assert.equal(await generoDe(), 'F');
+    assert.equal((await c.req(rutaEd, { method: 'PUT', cookie: ck, body: { ...body, genero: 'M' } })).status, 200);
+    assert.equal(await generoDe(), 'M');
+    assert.equal((await c.req(rutaEd, { method: 'PUT', cookie: ck, body: { ...body, genero: '' } })).status, 200);
+    assert.equal(await generoDe(), null);
+    // El admin puede agregar sin género
+    assert.equal((await c.req('/api/admin/registros', { method: 'POST', cookie: ck, body: { nombre: 'Luis', apellido: 'Gil', telefono: '3055550222', turno_id: ids[2] } })).status, 201);
+  });
+});
+
+test('index.html: campo Género con Masculino y Femenino junto al teléfono', async () => {
+  await conServidor({}, async (c) => {
+    const t = (await c.req('/', { raw: true })).texto;
+    assert.match(t, /name="genero" value="M"[^>]*>\s*<span>Masculino<\/span>/);
+    assert.match(t, /name="genero" value="F"[^>]*>\s*<span>Femenino<\/span>/);
+    assert.match(t, /name="reg-genero" value="M"/);
   });
 });
