@@ -387,7 +387,7 @@ function createApp(over = {}) {
     ].map(celda).join(','));
     const csv = '﻿' + ['Fecha,Dia,Turno,Horario,Nombre,Apellido,Telefono,Registrado', ...filas].join('\r\n') + '\r\n';
     res.set('Content-Type', 'text/csv; charset=utf-8');
-    res.set('Content-Disposition', 'attachment; filename="ibrahim-registros.csv"');
+    res.set('Content-Disposition', 'attachment; filename="servidores-guadalupe.csv"');
     res.send(csv);
   });
 
