@@ -11,6 +11,8 @@
   --ambar-claro: #fbf0d6;
   --verde: #2f6b4f;
   --verde-claro: #e2f1e8;
+  --fab: #c62828;
+  --fab-osc: #a91f1f;
   --rojo: #a43a2e;
   --rojo-claro: #f8e4e0;
   --borde: #d9ceb8;
@@ -140,7 +142,6 @@ textarea { resize: vertical; }
   color: #fff;
   cursor: pointer;
 }
-#form-registro .btn { width: 100%; }
 .btn:hover { background: var(--teal-osc); border-color: var(--teal-osc); }
 .btn:disabled { opacity: 0.6; cursor: wait; }
 .btn--sec { background: transparent; color: var(--teal); }
@@ -216,3 +217,38 @@ textarea { resize: vertical; }
   .cl-footer { flex-direction: row; justify-content: center; gap: 36px; padding: 28px 32px; }
   .cl-footer__block { flex: 1 1 0; }
 }
+
+/* ---------- Teléfono: pista ---------- */
+.msg--hint { font-size: 0.88rem; color: var(--rojo); margin: 6px 0 0; }
+
+/* ---------- Botón flotante Registrarme ---------- */
+#form-registro { padding-bottom: 24px; }
+.fab {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+  min-width: 220px;
+  max-width: calc(100vw - 32px);
+  padding: 0 30px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fab);
+  color: #fff;
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.fab:hover, .fab:active { background: var(--fab-osc); }
+.fab:focus-visible { outline: 4px solid #fff; box-shadow: 0 0 0 7px var(--fab-osc), 0 8px 22px rgba(0, 0, 0, 0.35); }
+.fab:disabled { opacity: 0.7; cursor: wait; }
+.fab__ico { flex: none; }
+#vista-publica ~ .cl-footer { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }

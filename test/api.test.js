@@ -98,7 +98,7 @@ test('registro exitoso en dos turnos', async () => {
   await conServidor({}, async (c) => {
     const ev = (await c.req('/api/evento')).json;
     const ids = [ev.dias[0].turnos[0].id, ev.dias[1].turnos[2].id];
-    const r = await c.reg(ids, { telefono: '(305) 555-0123' });
+    const r = await c.reg(ids, { telefono: '(305)-555-0123' });
     assert.equal(r.status, 201);
     assert.equal(r.json.registrados.length, 2);
     assert.equal(r.json.registrados[0].fecha_texto, 'Viernes 15 de enero');
@@ -138,11 +138,26 @@ test('capacidad bajo concurrencia: nunca se excede el cupo', async () => {
   });
 });
 
+test('teléfono: formatos aceptados se guardan como (305)-555-0123', async () => {
+  await conServidor({}, async (c) => {
+    const ck = await c.admin();
+    const turnos = (await c.req('/api/evento')).json.dias.flatMap((d) => d.turnos);
+    const formatos = ['(305)-555-0123', '305 555 0123', '+1 305 555 0123', '13055550123'];
+    for (let i = 0; i < formatos.length; i++) {
+      const r = await c.reg([turnos[i].id], { telefono: formatos[i] });
+      assert.equal(r.status, 201, formatos[i]);
+    }
+    const todos = (await c.req('/api/admin/registros', { cookie: ck })).json.registros;
+    assert.equal(todos.length, 4);
+    for (const r of todos) assert.equal(r.telefono, '(305)-555-0123');
+  });
+});
+
 test('mismo teléfono en el mismo turno se rechaza', async () => {
   await conServidor({}, async (c) => {
     const id = (await c.req('/api/evento')).json.dias[0].turnos[1].id;
     assert.equal((await c.reg([id], { telefono: '3055550001' })).status, 201);
-    const r = await c.reg([id], { telefono: '(305) 555-0001', nombre: 'Otra' });
+    const r = await c.reg([id], { telefono: '+1 (305)-555-0001', nombre: 'Otra' });
     assert.equal(r.status, 409);
     assert.match(r.json.error, /ya está registrado/);
     assert.match(r.json.error, /Turno 2/);
@@ -158,8 +173,12 @@ test('errores de validación', async () => {
       [{ nombre: '' }, /nombre/],
       [{ nombre: 'x'.repeat(61) }, /nombre/],
       [{ apellido: '  ' }, /apellido/],
-      [{ telefono: '12345' }, /10 y 15/],
-      [{ telefono: '1'.repeat(16) }, /10 y 15|símbolos/],
+      [{ telefono: '12345' }, /10 dígitos/],
+      [{ telefono: '1'.repeat(16) }, /10 dígitos|símbolos/],
+      [{ telefono: '105-555-0123' }, /0 ni 1/],
+      [{ telefono: '005-555-0123' }, /0 ni 1/],
+      [{ telefono: '305555012' }, /10 dígitos/],
+      [{ telefono: '305555012345' }, /10 dígitos/],
       [{ telefono: 'abcdefghijk' }, /números/],
       [{ turnos: [] }, /1 y 20/],
       [{ turnos: 'a' }, /1 y 20/],
@@ -305,7 +324,7 @@ test('admin: CRUD de registros y forzar cupo', async () => {
 
     const todos = (await c.req('/api/admin/registros', { cookie: ck })).json.registros;
     assert.equal(todos.length, 2);
-    assert.equal(todos[0].telefono, '(305) 555-7777');
+    assert.equal(todos[0].telefono, '(305)-555-7777');
     assert.equal(todos[0].turno_nombre, 'Mini');
     assert.equal(todos[0].fecha_texto, 'Lunes 1 de febrero');
 
@@ -337,7 +356,7 @@ test('admin: exportación CSV con BOM y escape', async () => {
     assert.ok(lineas[1].startsWith('"2027-01-15","Viernes 15 de enero","Turno 1","4:00 PM a 7:00 PM"'));
     assert.ok(lineas[1].includes('"\'=cmd"'));
     assert.ok(lineas[1].includes('"Con ""comillas"", coma"'));
-    assert.ok(lineas[1].includes('"(305) 555-0100"'));
+    assert.ok(lineas[1].includes('"(305)-555-0100"'));
   });
 });
 

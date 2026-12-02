@@ -38,7 +38,8 @@
         </div>
         <div class="campo">
           <label for="telefono">Número de celular</label>
-          <input id="telefono" name="telefono" type="tel" inputmode="tel" autocomplete="tel" placeholder="Ej. (999) 999-9999" maxlength="30" required>
+          <input id="telefono" name="telefono" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="(999)-999-9999" maxlength="14" aria-describedby="msg-telefono" required>
+          <div id="msg-telefono" class="msg msg--hint" role="status" aria-live="polite"></div>
         </div>
       </fieldset>
 
@@ -49,7 +50,10 @@
       </fieldset>
 
       <div id="msg-registro" class="msg" role="status" aria-live="polite"></div>
-      <button class="btn" type="submit" id="btn-registrar">Registrarme</button>
+      <button class="fab" type="submit" id="btn-registrar">
+        <svg class="fab__ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="fab-texto">Registrarme</span>
+      </button>
     </form>
 
     <p class="pie-evento" id="pie-evento"></p>
@@ -139,7 +143,7 @@
             <div class="campo"><label for="reg-nombre">Nombre</label><input id="reg-nombre" maxlength="60" required></div>
             <div class="campo"><label for="reg-apellido">Apellido</label><input id="reg-apellido" maxlength="60" required></div>
           </div>
-          <div class="campo"><label for="reg-telefono">Número de celular</label><input id="reg-telefono" type="tel" inputmode="tel" maxlength="30" required></div>
+          <div class="campo"><label for="reg-telefono">Número de celular</label><input id="reg-telefono" type="tel" inputmode="numeric" autocomplete="off" placeholder="(999)-999-9999" maxlength="14" required><div id="msg-reg-telefono" class="msg msg--hint" role="status" aria-live="polite"></div></div>
           <div class="campo"><label for="reg-turno">Turno</label><select id="reg-turno" required></select></div>
           <label class="check"><input type="checkbox" id="reg-forzar"> Permitir exceder el cupo</label>
           <div id="msg-reg" class="msg" role="status" aria-live="polite"></div>

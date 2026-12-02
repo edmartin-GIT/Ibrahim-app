@@ -55,6 +55,98 @@
   var anio = String(new Date().getFullYear());
   Array.prototype.forEach.call(document.querySelectorAll('.cl-year'), function (el) { el.textContent = anio; });
 
+
+  /* ---------- Teléfono: máscara (999)-999-9999 ---------- */
+  function formatoTel(d) {
+    if (!d) return '';
+    if (d.length <= 3) return '(' + d;
+    if (d.length <= 6) return '(' + d.slice(0, 3) + ')-' + d.slice(3);
+    return '(' + d.slice(0, 3) + ')-' + d.slice(3, 6) + '-' + d.slice(6);
+  }
+  // Devuelve {d, rechazado}: solo dígitos, sin 0/1 inicial, máximo 10.
+  function limpiarTel(crudo, pegado) {
+    var d = String(crudo).replace(/\D/g, '');
+    if (pegado && d.length === 11 && d.charAt(0) === '1') d = d.slice(1);
+    var rechazado = false;
+    while (d.length && (d.charAt(0) === '0' || d.charAt(0) === '1')) { d = d.slice(1); rechazado = true; }
+    return { d: d.slice(0, 10), rechazado: rechazado };
+  }
+  var HINT_TEL = 'El número no puede empezar con 0 ni 1.';
+  function posicionTrasDigitos(valor, n) {
+    if (n <= 0) return 0;
+    var cuenta = 0;
+    for (var i = 0; i < valor.length; i++) {
+      if (/\d/.test(valor.charAt(i))) { cuenta++; if (cuenta === n) return i + 1; }
+    }
+    return valor.length;
+  }
+  function mascaraTelefono(input, hintEl, alCambiar) {
+    function aplicar(digitos, rechazado) {
+      input.value = formatoTel(digitos);
+      setMsg(hintEl, rechazado ? HINT_TEL : '', rechazado ? 'error' : null);
+      if (alCambiar) alCambiar();
+    }
+    input.addEventListener('input', function () {
+      var enFinal = input.selectionStart == null || input.selectionStart >= input.value.length;
+      var nAntes = input.value.slice(0, input.selectionStart == null ? input.value.length : input.selectionStart).replace(/\D/g, '').length;
+      var total = input.value.replace(/\D/g, '').length;
+      var r = limpiarTel(input.value, false);
+      var quitados = r.rechazado ? Math.max(0, total - r.d.length) : 0;
+      aplicar(r.d, r.rechazado);
+      if (!enFinal) {
+        var pos = posicionTrasDigitos(input.value, Math.max(0, nAntes - quitados));
+        try { input.setSelectionRange(pos, pos); } catch (e) { /* ignorar */ }
+      }
+    });
+    input.addEventListener('paste', function (e) {
+      var cd = e.clipboardData || window.clipboardData;
+      if (!cd) return;
+      e.preventDefault();
+      var pegadoD = String(cd.getData('text')).replace(/\D/g, '');
+      if (pegadoD.length === 11 && pegadoD.charAt(0) === '1') pegadoD = pegadoD.slice(1);
+      var ini = input.selectionStart == null ? input.value.length : input.selectionStart;
+      var fin = input.selectionEnd == null ? input.value.length : input.selectionEnd;
+      var previo = input.value.slice(0, ini).replace(/\D/g, '');
+      var resto = input.value.slice(fin).replace(/\D/g, '');
+      var r = limpiarTel(previo + pegadoD + resto, false);
+      aplicar(r.d, r.rechazado);
+    });
+  }
+  // true si el valor tiene 10 dígitos y el primero es 2-9.
+  function telValido(valor) {
+    return /^[2-9]\d{9}$/.test(String(valor).replace(/\D/g, ''));
+  }
+
+  /* ---------- Estado "sin guardar" ---------- */
+  var sucio = false;
+  function actualizarSucio() {
+    sucio = !!($('nombre').value.trim() || $('apellido').value.trim() || $('telefono').value.trim() ||
+      document.querySelector('#turnos input:checked'));
+    actualizarFab();
+  }
+  window.addEventListener('beforeunload', function (e) {
+    if (!sucio) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+  function confirmarSalida() {
+    return !sucio || window.confirm('Aún no te has registrado. ¿Seguro que quieres salir sin guardar?');
+  }
+
+  /* ---------- Botón flotante ---------- */
+  var enviando = false;
+  function actualizarFab() {
+    if (enviando) return;
+    var n = document.querySelectorAll('#turnos input:checked').length;
+    $('fab-texto').textContent = n ? 'Registrarme (' + n + ')' : 'Registrarme';
+    var m = $('msg-registro');
+    if (n && m.textContent === 'Elige al menos un turno.' && m.classList.contains('msg--error')) setMsg(m, '');
+  }
+  ['nombre', 'apellido'].forEach(function (id) { $(id).addEventListener('input', actualizarSucio); });
+  mascaraTelefono($('telefono'), $('msg-telefono'), actualizarSucio);
+  mascaraTelefono($('reg-telefono'), $('msg-reg-telefono'), null);
+  $('turnos').addEventListener('change', actualizarSucio);
+
   /* ---------- Vista pública ---------- */
   function pintarEvento(ev) {
     $('ev-org').textContent = ev.organizacion;
@@ -70,7 +162,7 @@
     var partes = [ev.organizacion, ev.fechas_texto].filter(Boolean);
     partes.forEach(function (p) { pie.appendChild(document.createTextNode(p + ' · ')); });  // sin organización, no queda separador huérfano
     pie.appendChild(h('a', { href: '#admin', id: 'link-admin', text: 'Administrador' }));
-    $('link-admin').addEventListener('click', function (e) { e.preventDefault(); abrirAdmin(); });
+    $('link-admin').addEventListener('click', function (e) { e.preventDefault(); if (!confirmarSalida()) return; abrirAdmin(); });
 
     var cont = $('turnos');
     vaciar(cont);
@@ -104,6 +196,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('#turnos input:checked'), function (i) { marcados[i.value] = true; });
     pintarEvento(r.data);
     Array.prototype.forEach.call(document.querySelectorAll('#turnos input'), function (i) { if (marcados[i.value] && !i.disabled) i.checked = true; });
+    actualizarSucio();
   }
 
   $('form-registro').addEventListener('submit', async function (e) {
@@ -111,21 +204,36 @@
     var msg = $('msg-registro');
     var nombre = $('nombre').value.trim(), apellido = $('apellido').value.trim(), telefono = $('telefono').value.trim();
     var ids = Array.prototype.map.call(document.querySelectorAll('#turnos input:checked'), function (i) { return Number(i.value); });
+    if (!ids.length) {
+      setMsg(msg, 'Elige al menos un turno.', 'error');
+      $('turnos').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     if (!nombre || !apellido) { setMsg(msg, 'Escribe tu nombre y apellido.', 'error'); return; }
-    var digitos = telefono.replace(/\D/g, '');
-    if (digitos.length < 10 || digitos.length > 15) { setMsg(msg, 'El número de celular debe tener entre 10 y 15 dígitos.', 'error'); return; }
-    if (!ids.length) { setMsg(msg, 'Elige al menos un turno.', 'error'); return; }
+    if (!telValido(telefono)) {
+      setMsg(msg, '');
+      setMsg($('msg-telefono'), 'Escribe un número de 10 dígitos, ej. (305)-555-0123.', 'error');
+      $('telefono').focus();
+      return;
+    }
+    setMsg($('msg-telefono'), '');
     var btn = $('btn-registrar');
+    enviando = true;
     btn.disabled = true;
+    $('fab-texto').textContent = 'Enviando…';
     var r = await api('/api/registros', { method: 'POST', body: { nombre: nombre, apellido: apellido, telefono: telefono, turnos: ids } });
+    enviando = false;
     btn.disabled = false;
     if (r.ok) {
       setMsgLista(msg, 'Listo, ' + nombre + '. Quedaste registrado en:', r.data.registrados.map(function (t) { return t.fecha_texto + ' · ' + t.nombre + ' · ' + t.horario; }));
       $('form-registro').reset();
+      sucio = false;
     } else {
       setMsg(msg, errTxt(r, 'No se pudo completar el registro.'), 'error');
     }
     await cargarEvento();
+    actualizarSucio();
+    msg.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
 
   /* ---------- Navegación público / admin ---------- */
@@ -302,7 +410,8 @@
     $('reg-id').value = r ? String(r.id) : '';
     $('reg-nombre').value = r ? r.nombre : '';
     $('reg-apellido').value = r ? r.apellido : '';
-    $('reg-telefono').value = r ? r.telefono : '';
+    $('reg-telefono').value = r ? formatoTel(limpiarTel(r.telefono, true).d) : '';
+    setMsg($('msg-reg-telefono'), '');
     $('reg-forzar').checked = false;
     llenarSelectTurnos();
     if (r) $('reg-turno').value = String(r.turno_id);

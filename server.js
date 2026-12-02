@@ -6,6 +6,7 @@ const helmet = require('helmet');
 const { abrirDb, sembrar } = require('./db');
 const F = require('./lib/fechas');
 const { validarTurno } = require('./lib/turnos');
+const { normalizarTelefono } = require('./lib/telefono');
 
 const VENTANA_MS = 15 * 60 * 1000;
 const SESION_MS = 12 * 60 * 60 * 1000;
@@ -31,11 +32,6 @@ function leerConfig(over = {}) {
     silencioso: false,
   };
   return Object.assign(cfg, over);
-}
-
-function fmtTelefono(d) {
-  if (d.length === 10) return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
-  return `+${d}`;
 }
 
 function firmar(secret, valor) {
@@ -202,11 +198,9 @@ function createApp(over = {}) {
     const apellido = typeof b.apellido === 'string' ? b.apellido.trim() : '';
     if (nombre.length < 1 || nombre.length > 60) return { error: 'El nombre debe tener entre 1 y 60 caracteres.' };
     if (apellido.length < 1 || apellido.length > 60) return { error: 'El apellido debe tener entre 1 y 60 caracteres.' };
-    const tel = typeof b.telefono === 'string' ? b.telefono.trim() : '';
-    if (tel.length > 30 || !/^[\d\s()+.\-]*$/.test(tel)) return { error: 'El teléfono solo puede contener números y los símbolos + - ( ).' };
-    const digits = tel.replace(/\D/g, '');
-    if (digits.length < 10 || digits.length > 15) return { error: 'El teléfono debe tener entre 10 y 15 dígitos.' };
-    return { nombre, apellido, digits, telefono: fmtTelefono(digits) };
+    const t = normalizarTelefono(b.telefono);
+    if (t.error) return { error: t.error };
+    return { nombre, apellido, digits: t.digits, telefono: t.telefono };
   }
 
   // Cuenta e inserta dentro de una única transacción inmediata: el cupo no puede excederse.
