@@ -1,0 +1,19 @@
+{
+  "name": "ibrahim-app",
+  "version": "1.0.0",
+  "description": "Registro de servidores (voluntarios) por turnos para un evento",
+  "main": "server.js",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.js",
+    "reset-admin": "node scripts/reset-admin.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "better-sqlite3": "13.2.0",
+    "express": "5.3.0",
+    "helmet": "8.3.0"
+  }
+}

@@ -1,0 +1,424 @@
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  // Crea un elemento; los textos siempre se insertan con textContent (nunca innerHTML).
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        if (k === 'class') el.className = attrs[k];
+        else if (k === 'text') el.textContent = attrs[k];
+        else if (attrs[k] === true) el.setAttribute(k, '');
+        else if (attrs[k] !== false && attrs[k] != null) el.setAttribute(k, attrs[k]);
+      });
+    }
+    for (var i = 2; i < arguments.length; i++) {
+      var c = arguments[i];
+      if (c == null) continue;
+      el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    }
+    return el;
+  }
+  function vaciar(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+
+  function setMsg(el, texto, tipo) {
+    vaciar(el);
+    el.className = 'msg' + (texto && tipo ? ' msg--' + tipo : '');
+    if (texto) el.textContent = texto;
+  }
+  function setMsgLista(el, titulo, items) {
+    vaciar(el);
+    el.className = 'msg msg--ok';
+    el.appendChild(h('p', { class: 'msg__t', text: titulo }));
+    var ul = h('ul');
+    items.forEach(function (t) { ul.appendChild(h('li', { text: t })); });
+    el.appendChild(ul);
+  }
+
+  async function api(ruta, opts) {
+    opts = opts || {};
+    var init = { method: opts.method || 'GET', credentials: 'same-origin', headers: {} };
+    if (opts.body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
+    var res;
+    try { res = await fetch(ruta, init); } catch (e) { return { ok: false, status: 0, data: { error: 'No hay conexión con el servidor.' } }; }
+    var data = null;
+    try { data = await res.json(); } catch (e) { /* sin cuerpo */ }
+    return { ok: res.ok, status: res.status, data: data || {} };
+  }
+  var errTxt = function (r, def) { return (r && r.data && r.data.error) || def; };
+
+  var estado = { evento: null, registros: [], turnos: [], tab: 'inscritos', busqueda: '' };
+
+  /* ---------- Pie de página y año ---------- */
+  var anio = String(new Date().getFullYear());
+  Array.prototype.forEach.call(document.querySelectorAll('.cl-year'), function (el) { el.textContent = anio; });
+
+  /* ---------- Vista pública ---------- */
+  function pintarEvento(ev) {
+    $('ev-org').textContent = ev.organizacion;
+    $('ev-org').hidden = !ev.organizacion;
+    $('ev-titulo').textContent = ev.titulo;
+    document.title = ev.titulo + (ev.organizacion ? ' · ' + ev.organizacion : '');
+    var sub = $('ev-subtitulo');
+    vaciar(sub);
+    ev.subtitulo.forEach(function (l) { sub.appendChild(h('p', { text: l })); });
+
+    var pie = $('pie-evento');
+    vaciar(pie);
+    var partes = [ev.organizacion, ev.fechas_texto].filter(Boolean);
+    partes.forEach(function (p) { pie.appendChild(document.createTextNode(p + ' · ')); });
+    pie.appendChild(h('a', { href: '#admin', id: 'link-admin', text: 'Administrador' }));
+    $('link-admin').addEventListener('click', function (e) { e.preventDefault(); abrirAdmin(); });
+
+    var cont = $('turnos');
+    vaciar(cont);
+    if (!ev.dias.length) { cont.appendChild(h('p', { class: 'ayuda', text: 'Aún no hay turnos disponibles.' })); return; }
+    ev.dias.forEach(function (d) {
+      var grupo = h('div', { class: 'dia' }, h('h3', { class: 'dia__t', text: d.fecha_texto }));
+      d.turnos.forEach(function (t) {
+        var lleno = t.disponibles <= 0;
+        var id = 'turno-' + t.id;
+        var input = h('input', { type: 'checkbox', id: id, name: 'turnos', value: String(t.id), disabled: lleno });
+        var pill = h('span', { class: 'pill' + (lleno ? ' pill--lleno' : ''), text: lleno ? 'Completo' : t.disponibles + ' de ' + t.cupo + ' lugares' });
+        var fila = h('label', { class: 'turno' + (lleno ? ' turno--lleno' : ''), for: id },
+          input,
+          h('span', { class: 'turno__box' },
+            h('span', { class: 'turno__info' },
+              h('span', { class: 'turno__nombre', text: t.nombre }),
+              h('span', { class: 'turno__hora', text: t.horario })),
+            pill));
+        grupo.appendChild(fila);
+      });
+      cont.appendChild(grupo);
+    });
+  }
+
+  async function cargarEvento() {
+    var r = await api('/api/evento');
+    if (!r.ok) { setMsg($('msg-registro'), errTxt(r, 'No se pudo cargar el evento.'), 'error'); return; }
+    estado.evento = r.data;
+    // Conserva la selección al refrescar.
+    var marcados = {};
+    Array.prototype.forEach.call(document.querySelectorAll('#turnos input:checked'), function (i) { marcados[i.value] = true; });
+    pintarEvento(r.data);
+    Array.prototype.forEach.call(document.querySelectorAll('#turnos input'), function (i) { if (marcados[i.value] && !i.disabled) i.checked = true; });
+  }
+
+  $('form-registro').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var msg = $('msg-registro');
+    var nombre = $('nombre').value.trim(), apellido = $('apellido').value.trim(), telefono = $('telefono').value.trim();
+    var ids = Array.prototype.map.call(document.querySelectorAll('#turnos input:checked'), function (i) { return Number(i.value); });
+    if (!nombre || !apellido) { setMsg(msg, 'Escribe tu nombre y apellido.', 'error'); return; }
+    var digitos = telefono.replace(/\D/g, '');
+    if (digitos.length < 10 || digitos.length > 15) { setMsg(msg, 'El número de celular debe tener entre 10 y 15 dígitos.', 'error'); return; }
+    if (!ids.length) { setMsg(msg, 'Elige al menos un turno.', 'error'); return; }
+    var btn = $('btn-registrar');
+    btn.disabled = true;
+    var r = await api('/api/registros', { method: 'POST', body: { nombre: nombre, apellido: apellido, telefono: telefono, turnos: ids } });
+    btn.disabled = false;
+    if (r.ok) {
+      setMsgLista(msg, 'Listo, ' + nombre + '. Quedaste registrado en:', r.data.registrados.map(function (t) { return t.fecha_texto + ' · ' + t.nombre + ' · ' + t.horario; }));
+      $('form-registro').reset();
+    } else {
+      setMsg(msg, errTxt(r, 'No se pudo completar el registro.'), 'error');
+    }
+    await cargarEvento();
+  });
+
+  /* ---------- Navegación público / admin ---------- */
+  function mostrarVista(admin) {
+    $('vista-publica').hidden = admin;
+    $('vista-admin').hidden = !admin;
+    window.scrollTo(0, 0);
+  }
+  function mostrarSeccionAdmin(cual) {
+    ['admin-login', 'admin-cambio', 'admin-panel'].forEach(function (id) { $(id).hidden = id !== cual; });
+  }
+
+  async function abrirAdmin() {
+    mostrarVista(true);
+    var r = await api('/api/admin/me');
+    if (r.data.admin && r.data.debeCambiar) { mostrarSeccionAdmin('admin-cambio'); $('cambio-actual').focus(); }
+    else if (r.data.admin) { mostrarSeccionAdmin('admin-panel'); await cargarAdmin(); }
+    else { mostrarSeccionAdmin('admin-login'); $('login-clave').focus(); }
+  }
+  function cerrarAdmin() {
+    mostrarVista(false);
+    cargarEvento();
+  }
+
+  $('login-volver').addEventListener('click', cerrarAdmin);
+  $('cambio-salir').addEventListener('click', async function () { await api('/api/admin/logout', { method: 'POST' }); cerrarAdmin(); });
+  $('btn-logout').addEventListener('click', async function () { await api('/api/admin/logout', { method: 'POST' }); cerrarAdmin(); });
+
+  $('form-login').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var r = await api('/api/admin/login', { method: 'POST', body: { password: $('login-clave').value } });
+    $('login-clave').value = '';
+    if (!r.ok) { setMsg($('msg-login'), errTxt(r, 'No se pudo iniciar sesión.'), 'error'); return; }
+    setMsg($('msg-login'), '');
+    abrirAdmin();
+  });
+
+  $('form-cambio').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var msg = $('msg-cambio');
+    var nueva = $('cambio-nueva').value;
+    if (nueva !== $('cambio-repetir').value) { setMsg(msg, 'Las claves nuevas no coinciden.', 'error'); return; }
+    var r = await api('/api/admin/password', { method: 'POST', body: { actual: $('cambio-actual').value, nueva: nueva } });
+    if (!r.ok) { setMsg(msg, errTxt(r, 'No se pudo cambiar la clave.'), 'error'); return; }
+    $('form-cambio').reset();
+    setMsg(msg, '');
+    abrirAdmin();
+  });
+
+  /* ---------- Panel: pestañas ---------- */
+  function activarTab(nombre) {
+    estado.tab = nombre;
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
+      var sel = b.getAttribute('data-tab') === nombre;
+      b.setAttribute('aria-selected', sel ? 'true' : 'false');
+      b.tabIndex = sel ? 0 : -1;
+    });
+    ['inscritos', 'turnos', 'evento'].forEach(function (t) { $('panel-' + t).hidden = t !== nombre; });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
+    b.addEventListener('click', function () { activarTab(b.getAttribute('data-tab')); });
+    b.addEventListener('keydown', function (e) {
+      var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+      var i = tabs.indexOf(b), n = null;
+      if (e.key === 'ArrowRight') n = tabs[(i + 1) % tabs.length];
+      else if (e.key === 'ArrowLeft') n = tabs[(i + tabs.length - 1) % tabs.length];
+      if (n) { e.preventDefault(); activarTab(n.getAttribute('data-tab')); n.focus(); }
+    });
+  });
+
+  // Respuestas 401/403 del panel: volver al login / cambio de clave.
+  function sesionCaducada(r) {
+    if (r.status === 401) { mostrarSeccionAdmin('admin-login'); setMsg($('msg-login'), 'Tu sesión terminó. Entra de nuevo.', 'error'); return true; }
+    if (r.status === 403 && r.data.motivo === 'debe_cambiar') { mostrarSeccionAdmin('admin-cambio'); return true; }
+    return false;
+  }
+
+  async function cargarAdmin() {
+    var a = await api('/api/admin/registros');
+    if (sesionCaducada(a)) return;
+    var b = await api('/api/admin/turnos');
+    if (sesionCaducada(b)) return;
+    estado.registros = a.data.registros || [];
+    estado.turnos = b.data.turnos || [];
+    if (estado.evento) pintarFormEvento(estado.evento);
+    else { var ev = await api('/api/evento'); if (ev.ok) { estado.evento = ev.data; pintarFormEvento(ev.data); } }
+    pintarInscritos();
+    pintarTurnos();
+    llenarSelectTurnos();
+  }
+
+  /* ---------- Inscritos ---------- */
+  function norm(s) { return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+
+  function pintarInscritos() {
+    var cont = $('lista-inscritos');
+    vaciar(cont);
+    var q = norm(estado.busqueda.trim());
+    var qDig = estado.busqueda.replace(/\D/g, '');
+    var coincide = function (r) {
+      if (!q) return true;
+      return norm(r.nombre + ' ' + r.apellido).indexOf(q) >= 0 || (qDig && r.telefono.replace(/\D/g, '').indexOf(qDig) >= 0);
+    };
+    var total = 0;
+    var dia = null;
+    estado.turnos.forEach(function (t) {
+      var regs = estado.registros.filter(function (r) { return r.turno_id === t.id; });
+      var vis = regs.filter(coincide);
+      if (q && !vis.length) return;
+      if (!dia || dia.fecha !== t.fecha) {
+        dia = { fecha: t.fecha };
+        cont.appendChild(h('h3', { class: 'dia__t', text: t.fecha_texto }));
+      }
+      total += vis.length;
+      var sobre = t.ocupados > t.cupo;
+      var cab = h('div', { class: 'grupo__cab' },
+        h('span', { class: 'grupo__n', text: t.nombre + ' · ' + t.horario }),
+        h('span', { class: 'pill' + (t.ocupados >= t.cupo ? ' pill--lleno' : ''), text: t.ocupados + '/' + t.cupo + (sobre ? ' (excedido)' : '') }));
+      var grupo = h('section', { class: 'grupo' }, cab);
+      if (!vis.length) {
+        grupo.appendChild(h('p', { class: 'ayuda', text: 'Sin inscritos.' }));
+      } else {
+        var tbody = h('tbody');
+        vis.forEach(function (r) {
+          tbody.appendChild(h('tr', null,
+            h('td', null, h('span', { class: 'persona', text: r.nombre + ' ' + r.apellido }), h('span', { class: 'tel', text: r.telefono })),
+            h('td', { class: 'acc' },
+              h('button', { class: 'btn btn--sec btn--mini', type: 'button', 'data-editar': String(r.id), 'aria-label': 'Editar a ' + r.nombre + ' ' + r.apellido, text: 'Editar' }),
+              h('button', { class: 'btn btn--peligro btn--mini', type: 'button', 'data-borrar': String(r.id), 'aria-label': 'Eliminar a ' + r.nombre + ' ' + r.apellido, text: 'Eliminar' }))));
+        });
+        grupo.appendChild(h('table', { class: 'tabla' },
+          h('thead', null, h('tr', null, h('th', { scope: 'col', text: 'Persona' }), h('th', { scope: 'col', class: 'acc', text: 'Acciones' }))),
+          tbody));
+      }
+      cont.appendChild(grupo);
+    });
+    if (!estado.turnos.length) cont.appendChild(h('p', { class: 'ayuda', text: 'No hay turnos. Crea uno en la pestaña Turnos.' }));
+    else if (q && !total) cont.appendChild(h('p', { class: 'ayuda', text: 'Sin resultados para esa búsqueda.' }));
+  }
+
+  $('buscar').addEventListener('input', function (e) { estado.busqueda = e.target.value; pintarInscritos(); });
+
+  $('lista-inscritos').addEventListener('click', async function (e) {
+    var btn = e.target.closest('button');
+    if (!btn) return;
+    var idEd = btn.getAttribute('data-editar'), idBo = btn.getAttribute('data-borrar');
+    if (idEd) {
+      var r = estado.registros.filter(function (x) { return String(x.id) === idEd; })[0];
+      if (r) abrirFormReg(r);
+    } else if (idBo) {
+      var reg = estado.registros.filter(function (x) { return String(x.id) === idBo; })[0];
+      if (!reg || !window.confirm('¿Eliminar a ' + reg.nombre + ' ' + reg.apellido + ' de ' + reg.turno_nombre + ' (' + reg.fecha_texto + ')?')) return;
+      var res = await api('/api/admin/registros/' + idBo, { method: 'DELETE' });
+      if (sesionCaducada(res)) return;
+      setMsg($('msg-admin'), res.ok ? 'Inscripción eliminada.' : errTxt(res, 'No se pudo eliminar.'), res.ok ? 'ok' : 'error');
+      await cargarAdmin();
+    }
+  });
+
+  function llenarSelectTurnos() {
+    var sel = $('reg-turno');
+    var actual = sel.value;
+    vaciar(sel);
+    estado.turnos.forEach(function (t) {
+      sel.appendChild(h('option', { value: String(t.id), text: t.fecha_texto + ' · ' + t.nombre + ' · ' + t.horario + ' (' + t.ocupados + '/' + t.cupo + ')' }));
+    });
+    if (actual) sel.value = actual;
+  }
+
+  function abrirFormReg(r) {
+    var f = $('form-reg');
+    f.hidden = false;
+    $('form-reg-titulo').textContent = r ? 'Editar inscripción' : 'Agregar persona';
+    $('reg-id').value = r ? String(r.id) : '';
+    $('reg-nombre').value = r ? r.nombre : '';
+    $('reg-apellido').value = r ? r.apellido : '';
+    $('reg-telefono').value = r ? r.telefono : '';
+    $('reg-forzar').checked = false;
+    llenarSelectTurnos();
+    if (r) $('reg-turno').value = String(r.turno_id);
+    setMsg($('msg-reg'), '');
+    $('reg-nombre').focus();
+  }
+  $('btn-agregar').addEventListener('click', function () { abrirFormReg(null); });
+  $('reg-cancelar').addEventListener('click', function () { $('form-reg').hidden = true; });
+
+  $('form-reg').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var id = $('reg-id').value;
+    var body = {
+      nombre: $('reg-nombre').value, apellido: $('reg-apellido').value, telefono: $('reg-telefono').value,
+      turno_id: Number($('reg-turno').value), forzar: $('reg-forzar').checked,
+    };
+    var r = await api(id ? '/api/admin/registros/' + id : '/api/admin/registros', { method: id ? 'PUT' : 'POST', body: body });
+    if (sesionCaducada(r)) return;
+    if (!r.ok) { setMsg($('msg-reg'), errTxt(r, 'No se pudo guardar.'), 'error'); return; }
+    $('form-reg').hidden = true;
+    setMsg($('msg-admin'), id ? 'Inscripción actualizada.' : 'Persona agregada.', 'ok');
+    await cargarAdmin();
+  });
+
+  /* ---------- Turnos ---------- */
+  function pintarTurnos() {
+    var cont = $('lista-turnos');
+    vaciar(cont);
+    if (!estado.turnos.length) { cont.appendChild(h('p', { class: 'ayuda', text: 'Todavía no hay turnos.' })); return; }
+    var dia = null;
+    estado.turnos.forEach(function (t) {
+      if (!dia || dia !== t.fecha) { dia = t.fecha; cont.appendChild(h('h3', { class: 'dia__t', text: t.fecha_texto })); }
+      cont.appendChild(h('div', { class: 'item-turno' },
+        h('div', { class: 'item-turno__info' },
+          h('span', { class: 'turno__nombre', text: t.nombre }),
+          h('span', { class: 'turno__hora', text: t.horario }),
+          h('span', { class: 'turno__hora', text: 'Inscritos: ' + t.ocupados + ' / cupo ' + t.cupo })),
+        h('div', { class: 'acc' },
+          h('button', { class: 'btn btn--sec btn--mini', type: 'button', 'data-editar-turno': String(t.id), 'aria-label': 'Editar ' + t.nombre + ' del ' + t.fecha_texto, text: 'Editar' }),
+          h('button', { class: 'btn btn--peligro btn--mini', type: 'button', 'data-borrar-turno': String(t.id), 'aria-label': 'Eliminar ' + t.nombre + ' del ' + t.fecha_texto, text: 'Eliminar' }))));
+    });
+  }
+
+  function limpiarFormTurno() {
+    $('form-turno').reset();
+    $('turno-id').value = '';
+    $('form-turno-titulo').textContent = 'Agregar turno';
+    $('turno-guardar').textContent = 'Agregar turno';
+    $('turno-cancelar').hidden = true;
+  }
+  $('turno-cancelar').addEventListener('click', function () { limpiarFormTurno(); setMsg($('msg-turno'), ''); });
+
+  $('lista-turnos').addEventListener('click', async function (e) {
+    var btn = e.target.closest('button');
+    if (!btn) return;
+    var idEd = btn.getAttribute('data-editar-turno'), idBo = btn.getAttribute('data-borrar-turno');
+    if (idEd) {
+      var t = estado.turnos.filter(function (x) { return String(x.id) === idEd; })[0];
+      if (!t) return;
+      $('turno-id').value = String(t.id);
+      $('turno-fecha').value = t.fecha;
+      $('turno-nombre').value = t.nombre;
+      $('turno-inicio').value = t.inicio;
+      $('turno-fin').value = t.fin;
+      $('turno-cupo').value = String(t.cupo);
+      $('form-turno-titulo').textContent = 'Editar turno';
+      $('turno-guardar').textContent = 'Guardar cambios';
+      $('turno-cancelar').hidden = false;
+      setMsg($('msg-turno'), '');
+      $('turno-nombre').focus();
+    } else if (idBo) {
+      var tt = estado.turnos.filter(function (x) { return String(x.id) === idBo; })[0];
+      if (!tt || !window.confirm('¿Eliminar el turno "' + tt.nombre + '" del ' + tt.fecha_texto + '?')) return;
+      var r = await api('/api/admin/turnos/' + idBo, { method: 'DELETE' });
+      if (sesionCaducada(r)) return;
+      setMsg($('msg-turno'), r.ok ? 'Turno eliminado.' : errTxt(r, 'No se pudo eliminar.'), r.ok ? 'ok' : 'error');
+      await cargarAdmin();
+    }
+  });
+
+  $('form-turno').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var id = $('turno-id').value;
+    var body = {
+      fecha: $('turno-fecha').value, nombre: $('turno-nombre').value, inicio: $('turno-inicio').value,
+      fin: $('turno-fin').value, cupo: Number($('turno-cupo').value),
+    };
+    var r = await api(id ? '/api/admin/turnos/' + id : '/api/admin/turnos', { method: id ? 'PUT' : 'POST', body: body });
+    if (sesionCaducada(r)) return;
+    if (!r.ok) { setMsg($('msg-turno'), errTxt(r, 'No se pudo guardar el turno.'), 'error'); return; }
+    limpiarFormTurno();
+    setMsg($('msg-turno'), id ? 'Turno actualizado.' : 'Turno agregado.', 'ok');
+    await cargarAdmin();
+  });
+
+  /* ---------- Evento ---------- */
+  function pintarFormEvento(ev) {
+    $('ev-f-org').value = ev.organizacion;
+    $('ev-f-titulo').value = ev.titulo;
+    $('ev-f-subtitulo').value = ev.subtitulo.join('\n');
+    $('ev-f-fechas').value = ev.fechas_texto;
+  }
+  $('form-evento').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var r = await api('/api/admin/evento', {
+      method: 'PUT',
+      body: { organizacion: $('ev-f-org').value, titulo: $('ev-f-titulo').value, subtitulo: $('ev-f-subtitulo').value, fechas_texto: $('ev-f-fechas').value },
+    });
+    if (sesionCaducada(r)) return;
+    if (!r.ok) { setMsg($('msg-evento'), errTxt(r, 'No se pudo guardar.'), 'error'); return; }
+    setMsg($('msg-evento'), 'Textos guardados.', 'ok');
+    var ev = await api('/api/evento');
+    if (ev.ok) { estado.evento = ev.data; pintarEvento(ev.data); }
+  });
+
+  /* ---------- Inicio ---------- */
+  if (location.hash === '#admin') abrirAdmin();
+  cargarEvento();
+})();

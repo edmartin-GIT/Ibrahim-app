@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Registro de servidores</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<!-- ========== Vista pública ========== -->
+<div id="vista-publica">
+  <header class="banner">
+    <div class="banner__in">
+      <p class="overline" id="ev-org"></p>
+      <h1 id="ev-titulo">Registro de servidores</h1>
+      <div class="subtitulo" id="ev-subtitulo"></div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <form class="card" id="form-registro" novalidate>
+      <fieldset class="paso">
+        <legend><span class="paso__n">Paso 1</span> · Tus datos</legend>
+        <div class="fila2">
+          <div class="campo">
+            <label for="nombre">Nombre</label>
+            <input id="nombre" name="nombre" autocomplete="given-name" maxlength="60" required>
+          </div>
+          <div class="campo">
+            <label for="apellido">Apellido</label>
+            <input id="apellido" name="apellido" autocomplete="family-name" maxlength="60" required>
+          </div>
+        </div>
+        <div class="campo">
+          <label for="telefono">Número de celular</label>
+          <input id="telefono" name="telefono" type="tel" inputmode="tel" autocomplete="tel" placeholder="Ej. (999) 999-9999" maxlength="30" required>
+        </div>
+      </fieldset>
+
+      <fieldset class="paso">
+        <legend><span class="paso__n">Paso 2</span> · Turnos</legend>
+        <p class="ayuda">Puedes elegir más de un turno, en uno o en varios días.</p>
+        <div id="turnos" aria-live="polite"><p class="ayuda">Cargando turnos…</p></div>
+      </fieldset>
+
+      <div id="msg-registro" class="msg" role="status" aria-live="polite"></div>
+      <button class="btn" type="submit" id="btn-registrar">Registrarme</button>
+    </form>
+
+    <p class="pie-evento" id="pie-evento"></p>
+  </main>
+</div>
+
+<!-- ========== Vista de administración ========== -->
+<div id="vista-admin" hidden>
+  <header class="banner banner--admin">
+    <div class="banner__in">
+      <p class="overline">Administración</p>
+      <h1>Panel del administrador</h1>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Login -->
+    <section class="card" id="admin-login" hidden>
+      <form id="form-login" novalidate>
+        <h2>Acceso de administrador</h2>
+        <div class="campo">
+          <label for="login-clave">Clave de administrador</label>
+          <input id="login-clave" type="password" autocomplete="current-password" required>
+        </div>
+        <div id="msg-login" class="msg" role="status" aria-live="polite"></div>
+        <div class="acciones">
+          <button class="btn" type="submit">Entrar</button>
+          <button class="btn btn--sec" type="button" id="login-volver">Volver al registro</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Cambio obligatorio de contraseña -->
+    <section class="card" id="admin-cambio" hidden>
+      <form id="form-cambio" novalidate>
+        <h2>Crea tu nueva clave</h2>
+        <p class="ayuda">Estás usando una clave temporal. Debes cambiarla para continuar (mínimo 10 caracteres).</p>
+        <div class="campo">
+          <label for="cambio-actual">Clave temporal actual</label>
+          <input id="cambio-actual" type="password" autocomplete="current-password" required>
+        </div>
+        <div class="campo">
+          <label for="cambio-nueva">Nueva clave</label>
+          <input id="cambio-nueva" type="password" autocomplete="new-password" minlength="10" required>
+        </div>
+        <div class="campo">
+          <label for="cambio-repetir">Repetir nueva clave</label>
+          <input id="cambio-repetir" type="password" autocomplete="new-password" minlength="10" required>
+        </div>
+        <div id="msg-cambio" class="msg" role="status" aria-live="polite"></div>
+        <div class="acciones">
+          <button class="btn" type="submit">Guardar clave</button>
+          <button class="btn btn--sec" type="button" id="cambio-salir">Salir</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Panel -->
+    <section id="admin-panel" hidden>
+      <div class="barra-admin">
+        <div class="tabs" role="tablist" aria-label="Secciones de administración">
+          <button class="tab" role="tab" id="tab-inscritos" aria-selected="true" aria-controls="panel-inscritos" data-tab="inscritos">Inscritos</button>
+          <button class="tab" role="tab" id="tab-turnos" aria-selected="false" aria-controls="panel-turnos" data-tab="turnos" tabindex="-1">Turnos</button>
+          <button class="tab" role="tab" id="tab-evento" aria-selected="false" aria-controls="panel-evento" data-tab="evento" tabindex="-1">Evento</button>
+        </div>
+        <button class="btn btn--sec btn--peq" type="button" id="btn-logout">Cerrar sesión</button>
+      </div>
+      <div id="msg-admin" class="msg" role="status" aria-live="polite"></div>
+
+      <!-- Inscritos -->
+      <div class="card" id="panel-inscritos" role="tabpanel" aria-labelledby="tab-inscritos">
+        <div class="herramientas">
+          <div class="campo campo--busq">
+            <label for="buscar">Buscar</label>
+            <input id="buscar" type="search" placeholder="Nombre o teléfono" autocomplete="off">
+          </div>
+          <div class="acciones">
+            <button class="btn btn--peq" type="button" id="btn-agregar">Agregar persona</button>
+            <a class="btn btn--sec btn--peq" id="btn-csv" href="/api/admin/registros.csv" download>Descargar CSV</a>
+          </div>
+        </div>
+
+        <form id="form-reg" class="subform" hidden novalidate>
+          <h3 id="form-reg-titulo">Agregar persona</h3>
+          <input type="hidden" id="reg-id">
+          <div class="fila2">
+            <div class="campo"><label for="reg-nombre">Nombre</label><input id="reg-nombre" maxlength="60" required></div>
+            <div class="campo"><label for="reg-apellido">Apellido</label><input id="reg-apellido" maxlength="60" required></div>
+          </div>
+          <div class="campo"><label for="reg-telefono">Número de celular</label><input id="reg-telefono" type="tel" inputmode="tel" maxlength="30" required></div>
+          <div class="campo"><label for="reg-turno">Turno</label><select id="reg-turno" required></select></div>
+          <label class="check"><input type="checkbox" id="reg-forzar"> Permitir exceder el cupo</label>
+          <div id="msg-reg" class="msg" role="status" aria-live="polite"></div>
+          <div class="acciones">
+            <button class="btn btn--peq" type="submit">Guardar</button>
+            <button class="btn btn--sec btn--peq" type="button" id="reg-cancelar">Cancelar</button>
+          </div>
+        </form>
+
+        <div id="lista-inscritos"></div>
+      </div>
+
+      <!-- Turnos -->
+      <div class="card" id="panel-turnos" role="tabpanel" aria-labelledby="tab-turnos" hidden>
+        <form id="form-turno" class="subform" novalidate>
+          <h3 id="form-turno-titulo">Agregar turno</h3>
+          <input type="hidden" id="turno-id">
+          <div class="fila2">
+            <div class="campo"><label for="turno-fecha">Fecha</label><input id="turno-fecha" type="date" required></div>
+            <div class="campo"><label for="turno-nombre">Nombre</label><input id="turno-nombre" maxlength="60" placeholder="Turno 1" required></div>
+          </div>
+          <div class="fila3">
+            <div class="campo"><label for="turno-inicio">Inicio</label><input id="turno-inicio" type="time" required></div>
+            <div class="campo"><label for="turno-fin">Fin</label><input id="turno-fin" type="time" required></div>
+            <div class="campo"><label for="turno-cupo">Cupo</label><input id="turno-cupo" type="number" min="1" max="1000" inputmode="numeric" required></div>
+          </div>
+          <div id="msg-turno" class="msg" role="status" aria-live="polite"></div>
+          <div class="acciones">
+            <button class="btn btn--peq" type="submit" id="turno-guardar">Agregar turno</button>
+            <button class="btn btn--sec btn--peq" type="button" id="turno-cancelar" hidden>Cancelar edición</button>
+          </div>
+        </form>
+        <div id="lista-turnos"></div>
+      </div>
+
+      <!-- Evento -->
+      <div class="card" id="panel-evento" role="tabpanel" aria-labelledby="tab-evento" hidden>
+        <form id="form-evento" novalidate>
+          <div class="campo"><label for="ev-f-org">Organización</label><input id="ev-f-org" maxlength="80" required></div>
+          <div class="campo"><label for="ev-f-titulo">Título</label><input id="ev-f-titulo" maxlength="120" required></div>
+          <div class="campo"><label for="ev-f-subtitulo">Subtítulo (una línea por renglón, máximo 5)</label><textarea id="ev-f-subtitulo" rows="3"></textarea></div>
+          <div class="campo"><label for="ev-f-fechas">Texto de fechas (pie de página)</label><input id="ev-f-fechas" maxlength="120"></div>
+          <div id="msg-evento" class="msg" role="status" aria-live="polite"></div>
+          <button class="btn" type="submit">Guardar textos</button>
+        </form>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer class="cl-footer">
+  <div class="cl-footer__block" lang="es">
+    <p class="cl-footer__title">Aplicación diseñada por Curiosity Logic LLC</p>
+    <p>© <span class="cl-year"></span> Curiosity Logic LLC. Todos los derechos reservados. El contenido, las marcas registradas, los logotipos y la propiedad intelectual mostrados en esta aplicación están protegidos por las leyes de derechos de autor y marcas aplicables. Quedan estrictamente prohibidos su uso, reproducción o distribución no autorizados.</p>
+    <p>Contacto: <a href="mailto:info@curiositylogic.com">info@curiositylogic.com</a></p>
+  </div>
+  <div class="cl-footer__block" lang="en">
+    <p class="cl-footer__title">App designed by Curiosity Logic LLC</p>
+    <p>© <span class="cl-year"></span> Curiosity Logic LLC. All rights reserved. The content, trademarks, logos, and intellectual property displayed in this application are protected under applicable copyright and trademark laws. Unauthorized use, reproduction, or distribution is strictly prohibited.</p>
+    <p>Contact: <a href="mailto:info@curiositylogic.com">info@curiositylogic.com</a></p>
+  </div>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>

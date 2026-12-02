@@ -1,0 +1,30 @@
+services:
+  ibrahim:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ibrahim-data:/app/data
+    networks:
+      - traefik
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:?Completa TRAEFIK_NETWORK en .env}
+      - traefik.http.routers.ibrahim.rule=Host(`${DOMAIN:-ibrahim.example.com}`)
+      - traefik.http.routers.ibrahim.entrypoints=${TRAEFIK_ENTRYPOINT:?Completa TRAEFIK_ENTRYPOINT en .env}
+      - traefik.http.routers.ibrahim.tls=true
+      - traefik.http.routers.ibrahim.tls.certresolver=${CERT_RESOLVER:?Completa CERT_RESOLVER en .env}
+      - traefik.http.routers.ibrahim.middlewares=ibrahim-seguridad
+      - traefik.http.services.ibrahim.loadbalancer.server.port=3000
+      - traefik.http.middlewares.ibrahim-seguridad.headers.stsSeconds=31536000
+      - traefik.http.middlewares.ibrahim-seguridad.headers.stsIncludeSubdomains=true
+      - traefik.http.middlewares.ibrahim-seguridad.headers.contentTypeNosniff=true
+      - traefik.http.middlewares.ibrahim-seguridad.headers.frameDeny=true
+
+volumes:
+  ibrahim-data:
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:?Completa TRAEFIK_NETWORK en .env}

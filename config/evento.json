@@ -1,0 +1,13 @@
+{
+  "organizacion": "Ibrahim",
+  "titulo": "Registro de servidores",
+  "subtitulo": ["Evento especial.", "Elige el día y el turno en que puedes servir."],
+  "fechas_texto": "Fechas por confirmar",
+  "turnos": [
+    {"fecha":"2027-01-15","nombre":"Turno 1","inicio":"16:00","fin":"19:00","cupo":10},
+    {"fecha":"2027-01-15","nombre":"Turno 2","inicio":"19:00","fin":"22:00","cupo":10},
+    {"fecha":"2027-01-16","nombre":"Turno 1","inicio":"08:00","fin":"12:00","cupo":8},
+    {"fecha":"2027-01-16","nombre":"Turno 2","inicio":"12:00","fin":"16:00","cupo":8},
+    {"fecha":"2027-01-16","nombre":"Turno 3","inicio":"16:00","fin":"20:00","cupo":8}
+  ]
+}
